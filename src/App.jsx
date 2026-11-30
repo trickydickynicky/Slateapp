@@ -23,7 +23,6 @@ import useOnCourt from './useOnCourt';
 import NetRatingView from './NetRatingView';
 import ShotChart from './ShotChart';
 import { warmOnOff } from './usePlayerOnOff';
-import SplashIntro from './SplashIntro';
 const GameReplay = lazy(() => import('./GameReplay'));
 
 const fmtAmerican = (v) => {
@@ -4725,11 +4724,8 @@ onClick={(e) => {
   );
 }
 export default function App() {
-  const [showSplash, setShowSplash] = useState(() => !sessionStorage.getItem('splashSeen'));
-  const finishSplash = () => { sessionStorage.setItem('splashSeen', '1'); setShowSplash(false); };
   return (
     <>
-      {showSplash && <SplashIntro onDone={finishSplash} />}
       <SportsApp />
       <SlateBot league="nba" side="left" bottomOffset={24} />
     </>
