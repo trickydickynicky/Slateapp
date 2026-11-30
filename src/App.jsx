@@ -3145,7 +3145,7 @@ if (odds && odds.spread !== undefined && odds.spread !== null) {
   <div className="min-h-screen px-4 pb-8" style={{ paddingTop: 'env(safe-area-inset-top)' }}>
       <div className="max-w-2xl mx-auto">
       <BackButton onClick={() => { trigger('light'); closeModal(); }} />
-<div style={{ overflowX: 'clip' }}>
+<div style={{ overflowX: 'clip', marginLeft: -16, marginRight: -16, paddingLeft: 16, paddingRight: 16 }}>
 <div ref={gameTrackRef} style={{ display: 'flex', width: '100%' }}>
 {gamePeek === 'prev' && currentGameIndex > 0 && liveGames[currentGameIndex - 1] && (
   <div style={{ flex: '0 0 100%', minWidth: 0 }}>{renderGamePreview(liveGames[currentGameIndex - 1])}</div>
@@ -3438,7 +3438,7 @@ style={{ fontFamily: 'Rajdhani, sans-serif' }}
 {loadingDetails ? (
   <div className="text-center py-12 text-gray-400">Loading details...</div>
 ) : gameDetails ? (
-  <div key={selectedGame.id} style={{ animation: 'fadeSlideUp 0.5s cubic-bezier(0.22, 1, 0.36, 1) both', overflowX: 'clip' }}>
+  <div key={selectedGame.id} style={{ animation: 'fadeSlideUp 0.5s cubic-bezier(0.22, 1, 0.36, 1) both', overflowX: 'clip', marginLeft: -16, marginRight: -16, paddingLeft: 16, paddingRight: 16 }}>
    <div ref={tabTrackRef} style={{ display: 'flex', width: '100%' }}>
     {(() => {
       const renderTab = (selectedTeam) => (
