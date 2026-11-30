@@ -97,7 +97,18 @@ function buildShots(gameDetails) {
     const sid = String(p.participants?.[0]?.athlete?.id ?? '');
     const text = p.text || '';
     const m = text.match(/(\d+)-foot/);
-    const dist = m ? Number(m[1]) : Math.hypot(pos.x - 25, pos.y - 5.25);
+    let px = pos.x, py = pos.y;
+    if (m) {
+      // coordinates run short of the stated distance: keep the angle, use the stated distance
+      const d0 = Number(m[1]);
+      const dx = pos.x - 25, dy = pos.y - 5.25;
+      const cur = Math.hypot(dx, dy);
+      if (cur > 0.5 && d0 > 0) {
+        px = 25 + (dx / cur) * d0;
+        py = Math.min(5.25 + (dy / cur) * d0, 39.5);
+      }
+    }
+    const dist = m ? Number(m[1]) : Math.hypot(px - 25, py - 5.25);
     const isThree = p.pointsAttempted === 3 || /three point/i.test(text) || /three point/i.test(p.type?.text || '');
     const made = !!p.scoringPlay;
     const assist = text.match(/\(([^)]+?) assists?\)/)?.[1] || null;
@@ -107,8 +118,8 @@ function buildShots(gameDetails) {
     if (and1) trip.and1 = true;
     const s = {
       id: p.id || `s${i}`,
-      x: pos.x * 10,
-      y: pos.y * 10,
+      x: px * 10,
+      y: py * 10,
       sid,
       teamId: String(p.team?.id ?? playerTeam[sid] ?? ''),
       name: names[sid] || text.split(/ (?:makes|misses)/)[0],
@@ -355,8 +366,11 @@ function ShotFull({ shown, fouls, legend, onClose }) {
       <div style={{ minHeight: 92, padding: '8px 16px 0', fontSize: 11, lineHeight: 1.45 }}>
         {active ? <TipBody a={active} /> : <div style={{ color: MUTED, textAlign: 'center', paddingTop: 8 }}>Tap a shot for details</div>}
       </div>
-      <div style={{ textAlign: 'center', fontSize: 11, color: MUTED, fontWeight: 600, padding: '6px 0 8px' }}>
-        {legend} · Pinch or scroll to zoom · drag to pan
+      <div style={{ textAlign: 'center', padding: '6px 8px 8px' }}>
+        <div style={{ fontSize: 12, color: '#a1a1aa', fontWeight: 600, whiteSpace: 'nowrap' }}>{legend}</div>
+        <div style={{ fontSize: 11, color: MUTED, fontWeight: 600, marginTop: 4, whiteSpace: 'nowrap' }}>
+          Pinch or scroll to zoom · Drag to pan
+        </div>
       </div>
     </div>,
     document.body
