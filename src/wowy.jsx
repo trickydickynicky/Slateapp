@@ -21,13 +21,17 @@
 //   If `poss` is omitted it is estimated as fga + 0.44*fta - oreb + tov.
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { Users, Calendar, ChevronDown, Check } from "lucide-react";
+import { Users, Calendar, ChevronDown, Check, Camera } from "lucide-react";
+import { renderWowyImage, warmWowyImage } from "./WowyImage";
+import { shareImage } from "./lineupImage";
 
 /* ---------- look & feel (edit these to retheme) ---------- */
 const GOOD = "text-emerald-400";
 const BAD = "text-rose-400";
 const FLAT = "text-zinc-500";
 const HEADING = { fontFamily: "Rajdhani, sans-serif" };
+// camera color: paste the className your other amber camera buttons use if it differs
+const CAM = "text-gray-500 active:text-white disabled:opacity-40 transition-colors";
 
 /* ---------- math ---------- */
 const KEYS = ["pts", "fga", "fgm", "fg3a", "fg3m", "fta", "ftm", "tov", "oreb", "dreb", "poss"];
@@ -92,7 +96,10 @@ const TABS = {
 const fmtVal = (id, v) =>
   v == null ? "–" : id === "min" ? (v < 10 ? v.toFixed(1) : String(Math.round(v))) : v.toFixed(1) + (M[id].pct ? "%" : "");
 
-const deltaClass = (id, d) => (Math.abs(d) < 0.05 ? FLAT : d * M[id].dir > 0 ? GOOD : BAD);
+const kindOf = (id, d) => (Math.abs(d) < 0.05 ? "flat" : d * M[id].dir > 0 ? "good" : "bad");
+const KIND_CLS = { good: GOOD, bad: BAD, flat: FLAT };
+const deltaClass = (id, d) => KIND_CLS[kindOf(id, d)];
+const fmtPct = (v) => (v == null ? "–" : v.toFixed(1) + "%");
 const fmtDelta = (id, d) => (Math.abs(d) < 0.05 ? "0.0" : (d > 0 ? "+" : "") + d.toFixed(1)) + (M[id].pct ? "%" : "");
 
 /* ---------- small pieces ---------- */
@@ -160,6 +167,8 @@ export default function Wowy({
   const [panel, setPanel] = useState(null); // 'players' | 'games' | null
   const [gameIds, setGameIds] = useState(null); // null = all games
   const pickerRef = useRef(null);
+  const [sharing, setSharing] = useState(false);
+  useEffect(() => { warmWowyImage(); }, []);
 
   useEffect(() => {
     if (!panel) return undefined;
@@ -254,18 +263,62 @@ export default function Wowy({
   const av = n <= 2 ? 44 : n === 3 ? 36 : 28;
   const lineupW = Math.max(n, 1) * (av + 8) + 24;
 
+  const share = async () => {
+    if (sharing || !rows.length) return;
+    setSharing(true);
+    try {
+      const name = (id) => playerById[id]?.short || playerById[id]?.name || id;
+      const blob = await renderWowyImage({
+        title: `${teamAbbr} WOWY`,
+        subtitle: sel.map(name).join("   ·   "),
+        countText: `${TABS[tab].label}   ·   ${gameCount} game${gameCount === 1 ? "" : "s"}`,
+        cols: cols.map((c) => M[c].label),
+        sub: sub ? sub.label : null,
+        teamColor,
+        note: gameIds ? "Selected games only" : "",
+        rows: rows.map((r) => ({
+          players: sel.map((id, i) => ({ name: name(id), headshot: playerById[id]?.headshot, on: r.key[i] === "1" })),
+          cells: cols.map((c) => {
+            const v = r.d[c];
+            const d = c !== "min" && v != null && base[c] != null ? v - base[c] : null;
+            return { t: fmtVal(c, v), d: d == null ? "" : fmtDelta(c, d), k: d == null ? "flat" : kindOf(c, d) };
+          }),
+          subText: sub ? fmtPct(r.d[sub.key]) : null,
+        })),
+        onOff: onOff
+          ? cols.map((c) => (c === "min" || onOff[c] == null ? null : { t: fmtDelta(c, onOff[c]), k: kindOf(c, onOff[c]) }))
+          : null,
+      });
+      await shareImage(blob, `slate-${teamAbbr}-wowy.png`, `${teamAbbr} WOWY`);
+    } catch (e) { /* the button just re-enables */ }
+    setSharing(false);
+  };
+
   return (
 <section className="mt-4">
       {/* title */}
-      <div className="flex items-baseline justify-between">
+      <div className="flex items-center justify-between">
         <h4 className="text-xs font-semibold uppercase tracking-widest text-gray-400" style={HEADING}>
           WOWY
         </h4>
-        {headerAction || (
-          <span className="text-xs text-zinc-500">
-            {gameCount > 0 ? `${gameCount} game${gameCount === 1 ? "" : "s"}` : ""}
-          </span>
-        )}
+        <div className="flex items-center gap-3">
+          {headerAction || (
+            <span className="text-xs text-zinc-500">
+              {gameCount > 0 ? `${gameCount} game${gameCount === 1 ? "" : "s"}` : ""}
+            </span>
+          )}
+          {rows.length > 0 && (
+            <button
+              onClick={share}
+              disabled={sharing}
+              aria-label="Share as image"
+              className={CAM}
+              style={{ background: "none", border: "none", padding: 4, margin: "-4px 0", cursor: "pointer" }}
+            >
+              <Camera className="h-5 w-5" />
+            </button>
+          )}
+        </div>
       </div>
 
          {/* pickers */}
