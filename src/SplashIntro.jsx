@@ -184,7 +184,7 @@ export default function SplashIntro({ onDone, logoSrc = '/slate-logo.png' }) {
       <div
         ref={wrapRef}
         style={{
-          position: 'absolute', inset: 0, display: 'flex',
+            position: 'absolute', left: 0, right: 0, top: '-3vh', bottom: '3vh', display: 'flex',
           alignItems: 'center', justifyContent: 'center',
           transformOrigin: 'center', pointerEvents: 'none',
         }}
