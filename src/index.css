@@ -61,3 +61,7 @@ html, body, #root {
 }
 html.splash-active [data-splash-target],
 html.splash-active [data-splash-content] { opacity: 0; }
+html.splash-active [style*="fadeUp"],
+html.splash-active [data-splash-content] * {
+  animation-play-state: paused !important;
+}
