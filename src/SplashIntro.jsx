@@ -1,280 +1,165 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 
 /*
-  Pixel-assembly splash intro. Plain canvas, one rAF loop, typed arrays, no React state per frame.
-  White pixels fly in from all four screen edges and land on the Slate wordmark.
-  Timeline (seconds): fly 0-1.6 (staggered), crisp wordmark crossfade 1.5-1.8, hold to 2.4, fade to 2.9.
-  Mount it as a sibling overlay: the app renders and fetches behind it from the first frame.
+  "Settle + handoff" splash.
+  Layers: black bg div + outer logo wrapper (handoff transform) > inner logo img (settle animation).
+  Web Animations API only: no canvas, no rAF, no per-frame React state.
+  Mount as a sibling of the app: the app renders and fetches behind it from the first frame.
 */
 
 const SEEN_KEY = 'slate_splash_seen';
-const PARTICLES = 4000;       // try 6000 for a denser wordmark
-const STEP = 2;               // wordmark sampling grid in CSS px (smaller = denser, crisper)
-const MAX_DELAY = 0.6;        // random launch delay per particle
-const FLY_DUR = 1.0;          // each particle's flight time
-const FLY_END = 1.6;          // MAX_DELAY + FLY_DUR: the last particle lands
-const LOGO_IN = 1.5;          // crisp wordmark starts crossfading in over the particles
-const LOGO_FULL = 1.8;
-const T_HOLD = 2.4;
-const T_END = 2.9;
-const R_IN = 0.4, R_HOLD = 0.9, R_END = 1.3; // reduced-motion timeline: wordmark fade-in, hold, fade-out
+const ROOT_CLASS = 'splash-active';
+const Z_TOP = 2147483647;
 
-const clamp01 = (x) => (x < 0 ? 0 : x > 1 ? 1 : x);
-const easeOutCubic = (x) => 1 - Math.pow(1 - x, 3);
+const hasSeen = () => {
+  try { return sessionStorage.getItem(SEEN_KEY) === '1'; } catch (e) { return false; }
+};
+const markSeen = () => {
+  try { sessionStorage.setItem(SEEN_KEY, '1'); } catch (e) { /* private mode */ }
+};
+
+// Module scope = before first paint: hide the header logo + content until the handoff reveals them.
+if (typeof document !== 'undefined' && !hasSeen()) {
+  document.documentElement.classList.add(ROOT_CLASS);
+  setTimeout(() => document.documentElement.classList.remove(ROOT_CLASS), 4000); // failsafe
+}
 
 export default function SplashIntro({ onDone, logoSrc = '/slate-logo.png' }) {
   const rootRef = useRef(null);
-  const canvasRef = useRef(null);
-  const doneRef = useRef(onDone);
-  doneRef.current = onDone;
-  const skipAtRef = useRef(0);
-  const [skip] = useState(() => {
-    try { return sessionStorage.getItem(SEEN_KEY) === '1'; } catch (e) { return false; }
-  });
+  const bgRef = useRef(null);
+  const wrapRef = useRef(null);
+  const logoRef = useRef(null);
+  const tapRef = useRef(null);
+  const onDoneRef = useRef(onDone);
+  onDoneRef.current = onDone;
+
+  const [skip] = useState(hasSeen);
   const [gone, setGone] = useState(false);
 
   // Already shown this session: hand control straight back
   useEffect(() => {
-    if (skip && doneRef.current) doneRef.current();
+    if (skip && onDoneRef.current) onDoneRef.current();
   }, [skip]);
 
   useEffect(() => {
     if (skip) return undefined;
-    try { sessionStorage.setItem(SEEN_KEY, '1'); } catch (e) { /* private mode */ }
+    markSeen();
+
+    const html = document.documentElement;
     const root = rootRef.current;
-    const canvas = canvasRef.current;
-    if (!root || !canvas) return undefined;
-    const ctx = canvas.getContext('2d');
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const cw = Math.round(root.clientWidth * dpr);
-    const ch = Math.round(root.clientHeight * dpr);
-    canvas.width = cw;
-    canvas.height = ch;
+    const bg = bgRef.current;
+    const wrap = wrapRef.current;
+    const logo = logoRef.current;
     const reduced = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
 
-    /* ---- particle state (device pixels) ---- */
-    const N = reduced ? 0 : PARTICLES;
-    const sz = new Float32Array(N), delay = new Float32Array(N);
-    const sx = new Float32Array(N), sy = new Float32Array(N); // spawn point, 0-40px outside the viewport
-    const tx = new Float32Array(N), ty = new Float32Array(N); // wordmark targets
-    const cvx = new Float32Array(N), cvy = new Float32Array(N); // perpendicular curve offset (peaks mid-flight, 0 at both ends)
+    const timers = [];
+    const anims = [];
+    let phase = 'wait';      // wait -> settle -> handoff
+    let ended = false;
+    let settle = null;
+    let holdId = 0;
 
-    for (let i = 0; i < N; i++) {
-      const edge = (Math.random() * 4) | 0; // 0 top, 1 right, 2 bottom, 3 left
-      const off = Math.random() * 40 * dpr;
-      if (edge === 0) { sx[i] = Math.random() * cw; sy[i] = -off; }
-      else if (edge === 1) { sx[i] = cw + off; sy[i] = Math.random() * ch; }
-      else if (edge === 2) { sx[i] = Math.random() * cw; sy[i] = ch + off; }
-      else { sx[i] = -off; sy[i] = Math.random() * ch; }
-      sz[i] = (0.7 + Math.random() * Math.random() * 1.6) * dpr;
-      delay[i] = Math.random() * MAX_DELAY;
+    const later = (fn, ms) => { const id = setTimeout(fn, ms); timers.push(id); return id; };
+    const run = (el, frames, opts) => { const a = el.animate(frames, opts); anims.push(a); return a; };
+    const contents = () => Array.from(document.querySelectorAll('[data-splash-content]'));
+
+    // Everything below happens in one task, so the header logo / content appear in the same frame the overlay leaves
+    const finish = () => {
+      if (ended) return;
+      ended = true;
+      timers.forEach(clearTimeout);
+      flushSync(() => setGone(true));
+      html.classList.remove(ROOT_CLASS);
+      anims.forEach((a) => { try { a.cancel(); } catch (e) { /* noop */ } });
+      if (onDoneRef.current) onDoneRef.current();
+    };
+
+    if (!root || !bg || !wrap || !logo) {
+      later(finish, 0);
+      return () => { ended = true; timers.forEach(clearTimeout); };
     }
 
-    /* ---- wordmark: draw the logo PNG offscreen, sample alpha for targets ---- */
-    const step = Math.max(2, Math.round(STEP * dpr));
-    const finalSz = step * 0.95;
-    const pad = Math.round(40 * dpr);
-    let ready = false, glow = null, lx = 0, ly = 0;
+    html.classList.add(ROOT_CLASS); // idempotent (StrictMode re-run)
 
-    const makeLogoCanvas = (img) => {
-      const lw = Math.min(cw * 0.6, 560 * dpr); // ~60% of screen width
-      const c = document.createElement('canvas');
-      const g = c.getContext('2d');
-      if (img && img.naturalWidth) {
-        c.width = Math.round(lw);
-        c.height = Math.round((lw * img.naturalHeight) / img.naturalWidth);
-        g.drawImage(img, 0, 0, c.width, c.height);
-      } else {
-        // fallback if the PNG can't load
-        const font = (px) => `italic 400 ${px}px "Instrument Serif", "Playfair Display", Georgia, serif`;
-        const m = document.createElement('canvas').getContext('2d');
-        m.font = font(100);
-        const px = (100 * lw) / m.measureText('Slate').width;
-        c.width = Math.round(lw);
-        c.height = Math.round(px * 1.2);
-        g.font = font(px);
-        g.fillStyle = '#fff';
-        g.textBaseline = 'middle';
-        g.fillText('Slate', 0, c.height / 2);
-      }
-      return c;
+    const fadeOutOverlay = (k) => {
+      // Used by the fallback and reduced-motion paths: no move, just fade the overlay and reveal the app
+      const ms = (reduced ? 300 : 400) * k;
+      run(root, [{ opacity: 1 }, { opacity: 0 }], { duration: ms, easing: 'ease-out', fill: 'forwards' });
+      contents().forEach((el) => run(el, [{ opacity: 0 }, { opacity: 1 }], { duration: ms, fill: 'forwards' }));
+      const t = document.querySelector('[data-splash-target="logo"]');
+      if (t) run(t, [{ opacity: 0 }, { opacity: 1 }], { duration: ms, fill: 'forwards' });
+      later(finish, ms + 20);
     };
 
-    const sample = (cv) => {
-      try {
-        const w = cv.width, h = cv.height;
-        const d = cv.getContext('2d').getImageData(0, 0, w, h).data;
-        const xs = [], ys = [];
-        for (let y = 0; y < h; y += step) {
-          for (let x = 0; x < w; x += step) {
-            if (d[(y * w + x) * 4 + 3] > 128) { xs.push(x); ys.push(y); }
-          }
-        }
-        return xs.length ? { xs, ys } : null;
-      } catch (e) { return null; }
+    const startHandoff = (k) => {
+      if (ended || phase === 'handoff') return;
+      phase = 'handoff';
+      clearTimeout(holdId);
+
+      if (reduced) { fadeOutOverlay(k); return; }
+
+      // Measure at the moment the handoff starts
+      const target = document.querySelector('[data-splash-target="logo"]');
+      const lr = logo.getBoundingClientRect();
+      const tr = target ? target.getBoundingClientRect() : null;
+
+      // Fallback: no target (e.g. Betting/MLB header) or nothing measurable
+      if (!tr || !tr.width || !lr.width) { fadeOutOverlay(k); return; }
+
+      const dx = (tr.left + tr.width / 2) - (lr.left + lr.width / 2);
+      const dy = (tr.top + tr.height / 2) - (lr.top + lr.height / 2);
+      const s = tr.width / lr.width;
+
+      // Outer wrapper: the move
+      run(wrap, [
+        { transform: 'translate(0px, 0px) scale(1)' },
+        { transform: `translate(${dx}px, ${dy}px) scale(${s})` },
+      ], { duration: 650 * k, easing: 'cubic-bezier(0.65, 0, 0.2, 1)', fill: 'forwards' });
+
+      // Black layer: fade away
+      run(bg, [{ opacity: 1 }, { opacity: 0 }], { duration: 500 * k, delay: 100 * k, easing: 'linear', fill: 'forwards' });
+
+      // Content: rise in
+      contents().forEach((el) => run(el, [
+        { opacity: 0, transform: 'translateY(8px)' },
+        { opacity: 1, transform: 'none' },
+      ], { duration: 500 * k, delay: 250 * k, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'forwards' }));
+
+      later(finish, 680 * k);
     };
 
-    // Soft halo, rendered once: shadow pass(es) under a crisp copy
-    const buildGlow = (cv) => {
-      const g = document.createElement('canvas');
-      g.width = cv.width + pad * 2;
-      g.height = cv.height + pad * 2;
-      const c = g.getContext('2d');
-      c.shadowColor = 'rgba(255,255,255,0.9)';
-      c.shadowBlur = pad * 0.6;
-      c.drawImage(cv, pad, pad);
-      c.drawImage(cv, pad, pad);
-      c.shadowBlur = 0;
-      c.shadowColor = 'transparent';
-      c.drawImage(cv, pad, pad);
-      return g;
+    // Tap anywhere: cancel the settle, jump to the handoff at ~60% duration. Ignored once the handoff has started.
+    tapRef.current = () => {
+      if (ended || phase === 'handoff') return;
+      clearTimeout(holdId);
+      if (settle) settle.cancel();
+      logo.style.opacity = '1';
+      startHandoff(0.6);
     };
 
-    const finish = () => {
-      if (finished) return;
-      finished = true;
-      cancelAnimationFrame(raf);
-      document.removeEventListener('visibilitychange', onVis);
-      setGone(true);
-      if (doneRef.current) doneRef.current();
-    };
-
-    const build = (img) => {
-      let cv = makeLogoCanvas(img);
-      let s = sample(cv);
-      if (!s) { cv = makeLogoCanvas(null); s = sample(cv); }
-      if (!s) { finish(); return; }
-      lx = Math.round((cw - cv.width) / 2);
-      ly = Math.round((ch - cv.height) / 2);
-      const n = s.xs.length;
-      const order = Array.from({ length: n }, (_, i) => i);
-      for (let i = n - 1; i > 0; i--) { // shuffle
-        const j = (Math.random() * (i + 1)) | 0;
-        const tmp = order[i]; order[i] = order[j]; order[j] = tmp;
-      }
-      const maxCurve = 18 * dpr;
-      for (let i = 0; i < N; i++) { // more particles than targets: reuse, with sub-step jitter to fill the strokes
-        const j = order[i % n];
-        tx[i] = lx + s.xs[j] + (Math.random() - 0.5) * step;
-        ty[i] = ly + s.ys[j] + (Math.random() - 0.5) * step;
-        const dx = tx[i] - sx[i], dy = ty[i] - sy[i];
-        const len = Math.hypot(dx, dy) || 1;
-        const amp = (Math.random() - 0.5) * 2 * Math.min(0.05 * len, maxCurve); // very slight bow
-        cvx[i] = (-dy / len) * amp;
-        cvy[i] = (dx / len) * amp;
-      }
-      glow = buildGlow(cv);
-      ready = true;
-    };
-
-    let cancelled = false;
-    const img = new Image();
-    img.onload = () => { if (!cancelled) build(img); };
-    img.onerror = () => { if (!cancelled) build(null); };
-    img.src = logoSrc;
-
-    /* ---- loop ---- */
-    let raf = 0, finished = false, fading = false, stall = 0, hiddenAt = 0;
-    const t0 = performance.now();
-
-    const frame = (now) => {
-      raf = requestAnimationFrame(frame);
-      // Logo not loaded yet: hold the clock at 0 (particles are still offscreen)
-      let t = 0;
-      if (!ready) stall = now - t0;
-      else t = Math.max(0, (now - t0 - stall) / 1000);
-
-      // Overlay opacity (direct DOM write, no React state)
-      const fadeAt = reduced ? R_HOLD : T_HOLD;
-      const endAt = reduced ? R_END : T_END;
-      const skipAt = skipAtRef.current;
-      let o = 1;
-      if (skipAt) o = 1 - (now - skipAt) / 250;
-      else if (t > fadeAt) o = 1 - (t - fadeAt) / (endAt - fadeAt);
-      if (o < 1) {
-        if (!fading) { fading = true; root.style.pointerEvents = 'none'; }
-        root.style.opacity = o > 0 ? String(o) : '0';
-      }
-      if (o <= 0) { finish(); return; }
-
-      ctx.globalAlpha = 1;
-      ctx.globalCompositeOperation = 'source-over';
-
+    // Start now; wait for the logo to decode, but never more than 800ms
+    const cap = new Promise((resolve) => later(resolve, 800));
+    const decoded = (logo.decode ? logo.decode() : Promise.resolve()).catch(() => {});
+    Promise.race([decoded, cap]).then(() => {
+      if (ended || phase !== 'wait') return;
+      phase = 'settle';
       if (reduced) {
-        ctx.clearRect(0, 0, cw, ch);
-        if (ready) {
-          ctx.globalAlpha = clamp01(t / R_IN);
-          ctx.drawImage(glow, lx - pad, ly - pad);
-        }
-        return;
-      }
-      if (!ready) return;
-
-      // Trails while pixels are moving, hard clear once everything has landed
-      if (t >= FLY_END) {
-        ctx.clearRect(0, 0, cw, ch);
+        run(logo, [{ opacity: 0 }, { opacity: 1 }], { duration: 300, fill: 'both' });
+        holdId = later(() => startHandoff(1), 900);          // 300 fade-in + 600 hold
       } else {
-        ctx.fillStyle = 'rgba(0,0,0,0.3)';
-        ctx.fillRect(0, 0, cw, ch);
+        settle = run(logo, [
+          { opacity: 0, transform: 'scale(1.14)', filter: 'blur(8px)' },
+          { opacity: 1, transform: 'scale(1)', filter: 'blur(0px)' },
+        ], { duration: 750, easing: 'cubic-bezier(0.16, 1, 0.3, 1)', fill: 'both' });
+        holdId = later(() => startHandoff(1), 900);          // 750 settle + 150 hold
       }
-      ctx.globalCompositeOperation = 'lighter'; // overlapping pixels glow slightly
-
-      const la = clamp01((t - LOGO_IN) / (LOGO_FULL - LOGO_IN)); // crisp wordmark crossfades in over the particles
-      const fadeA = 1 - la;
-
-      if (fadeA > 0.01) {
-        ctx.fillStyle = '#fff';
-
-        // Pass 1: pixels in flight, alpha 0.7
-        if (t < FLY_END) {
-          ctx.globalAlpha = 0.7 * fadeA;
-          for (let i = 0; i < N; i++) {
-            const k = (t - delay[i]) / FLY_DUR;
-            if (k <= 0 || k >= 1) continue;
-            const e = easeOutCubic(k); // fast start, soft landing
-            const w = Math.sin(Math.PI * k); // curve offset: 0 at launch, 0 on arrival
-            const x = sx[i] + (tx[i] - sx[i]) * e + cvx[i] * w;
-            const y = sy[i] + (ty[i] - sy[i]) * e + cvy[i] * w;
-            const s = sz[i] + (finalSz - sz[i]) * e;
-            ctx.fillRect(x - s * 0.5, y - s * 0.5, s, s);
-          }
-        }
-
-        // Pass 2: landed pixels, alpha 1
-        ctx.globalAlpha = fadeA;
-        const half = finalSz * 0.5;
-        for (let i = 0; i < N; i++) {
-          if (t - delay[i] < FLY_DUR) continue;
-          ctx.fillRect(tx[i] - half, ty[i] - half, finalSz, finalSz);
-        }
-      }
-
-      if (la > 0) {
-        ctx.globalAlpha = la;
-        ctx.drawImage(glow, lx - pad, ly - pad);
-      }
-    };
-
-    // Pause while the tab is hidden and don't count that time against the timeline
-    const onVis = () => {
-      if (finished) return;
-      if (document.hidden) {
-        cancelAnimationFrame(raf);
-        hiddenAt = performance.now();
-      } else if (hiddenAt) {
-        stall += performance.now() - hiddenAt;
-        hiddenAt = 0;
-        raf = requestAnimationFrame(frame);
-      }
-    };
-    document.addEventListener('visibilitychange', onVis);
-    raf = requestAnimationFrame(frame);
+    });
 
     return () => {
-      cancelled = true;
-      finished = true;
-      cancelAnimationFrame(raf);
-      document.removeEventListener('visibilitychange', onVis);
+      ended = true;
+      timers.forEach(clearTimeout);
+      anims.forEach((a) => { try { a.cancel(); } catch (e) { /* noop */ } });
     };
   }, [skip, logoSrc]);
 
@@ -284,13 +169,36 @@ export default function SplashIntro({ onDone, logoSrc = '/slate-logo.png' }) {
     <div
       ref={rootRef}
       aria-hidden="true"
-      onPointerDown={() => { if (!skipAtRef.current) skipAtRef.current = performance.now(); }}
+      onPointerDown={() => { if (tapRef.current) tapRef.current(); }}
       style={{
-        position: 'fixed', inset: 0, height: '100dvh', zIndex: 100000,
-        background: '#000', touchAction: 'none', overflow: 'hidden',
+        position: 'fixed', inset: 0, height: '100dvh', zIndex: Z_TOP,
+        overflow: 'hidden', touchAction: 'none',
       }}
     >
-      <canvas ref={canvasRef} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', display: 'block' }} />
+      {/* Layer 1: black background */}
+      <div ref={bgRef} style={{ position: 'absolute', inset: 0, background: '#000' }} />
+
+      {/* Layer 2: outer logo wrapper (handoff transform) > inner logo (settle) */}
+      <div
+        ref={wrapRef}
+        style={{
+          position: 'absolute', inset: 0, display: 'flex',
+          alignItems: 'center', justifyContent: 'center',
+          transformOrigin: 'center', pointerEvents: 'none',
+        }}
+      >
+        <img
+          ref={logoRef}
+          src={logoSrc}
+          alt=""
+          draggable={false}
+          onError={() => { if (tapRef.current) tapRef.current(); }}
+          style={{
+            width: '50vw', maxWidth: 480, height: 'auto', display: 'block',
+            opacity: 0, userSelect: 'none', willChange: 'transform, opacity, filter',
+          }}
+        />
+      </div>
     </div>
   );
 }

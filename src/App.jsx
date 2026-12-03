@@ -2652,7 +2652,8 @@ console.log('🏀 FULL DATA:', data);
   <img 
       src="/slate-logo.png" 
       alt="Slate" 
-      className="h-8"
+        className="h-8"
+      data-splash-target="logo"
     />
   </div>
 </div>
@@ -2789,7 +2790,7 @@ console.log('🏀 FULL DATA:', data);
         />
       )}
 
-<div className="px-4 -mt-3 pb-8">
+<div className="px-4 -mt-3 pb-8" data-splash-content>
   
 
   <div className="grid grid-cols-2 gap-3">
@@ -4725,11 +4726,10 @@ onClick={(e) => {
   );
 }
 export default function App() {
-  const [showSplash, setShowSplash] = useState(() => !sessionStorage.getItem('splashSeen'));
-  const finishSplash = () => { sessionStorage.setItem('splashSeen', '1'); setShowSplash(false); };
+  const [showSplash, setShowSplash] = useState(true);
   return (
     <>
-      {showSplash && <SplashIntro onDone={finishSplash} />}
+       {showSplash && <SplashIntro onDone={() => setShowSplash(false)} />}
       <SportsApp />
       <SlateBot league="nba" side="left" bottomOffset={24} />
     </>

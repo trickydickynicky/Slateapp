@@ -59,3 +59,5 @@ html, body, #root {
   animation: shimmer 1.5s ease-in-out infinite;
   border-radius: 8px;
 }
+html.splash-active [data-splash-target],
+html.splash-active [data-splash-content] { opacity: 0; }
