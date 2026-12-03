@@ -22,6 +22,8 @@ import BackButton from './BackButton';
 import useOnCourt from './useOnCourt';
 import NetRatingView from './NetRatingView';
 import ShotChart from './ShotChart';
+import { GameWowy, TeamWowy } from './WowyPanel';
+import Wowy from './Wowy';
 import { warmOnOff } from './usePlayerOnOff';
 import SplashIntro from './SplashIntro';
 const GameReplay = lazy(() => import('./GameReplay'));
@@ -4377,7 +4379,21 @@ onClick={(e) => {
                       oppAbbr={selectedTeam === 'away' ? selectedGame.homeTeam : selectedGame.awayTeam}
                       />
                                      <div className="mt-4">
-                      <GameLineups gameId={selectedGame.id} />
+                                     
+                                     
+                   
+<div className="mt-4">
+ <div data-no-swipe>
+  <GameWowy
+    key={`wowy-${selectedGame.id}-${selectedTeam}`}
+    gameId={selectedGame.id}
+    abbr={selectedTeam === 'away' ? selectedGame.awayTeam : selectedGame.homeTeam}
+    teamId={espnTeamIds[selectedTeam === 'away' ? selectedGame.awayTeam : selectedGame.homeTeam]}
+    isLive={!!selectedGame.isLive}
+  />
+</div>
+<GameLineups gameId={selectedGame.id} />
+</div>
                     </div>
                   </div>
                               )
@@ -4448,10 +4464,23 @@ onClick={(e) => {
               setSelectedConference(teamStats?.conference === 'Eastern' ? 'Eastern' : 'Western');
               setSelectedTeamInfo(null);
               setTeamStats(null);
-              setShowStandings(true);
+                          setShowStandings(true);
               if (standings.eastern.length === 0) fetchStandings();
             }}
           />
+
+          {teamStats && (
+            <div data-no-swipe>
+              <TeamWowy
+                key={`wowy-team-${selectedTeamInfo.abbr}`}
+                abbr={selectedTeamInfo.abbr}
+                teamId={espnTeamIds[selectedTeamInfo.abbr]}
+                games={(teamStats.fullSchedule || []).filter(g => g.completed && !g.isPre)}
+              />
+            </div>
+          )}
+
+          
 
         </div>
       </div>
