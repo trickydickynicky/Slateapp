@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Wowy from './wowy';
 import { getGameWowy, headshotUrl, ringColor } from './wowydata';
+import { useWebHaptics } from 'web-haptics/react';
 
 const DROP_GARBAGE = true;      // set false to include garbage-time segments
 const CONCURRENCY = 4;
@@ -114,6 +115,8 @@ export function TeamWowy({ teamId, abbr, games = [] }) {
 
   const total = games.length;
   const allLoaded = started && loaded.length >= total;
+
+  const { trigger } = useWebHaptics();
 
   const headerAction = !started ? (
     <button
