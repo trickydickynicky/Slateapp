@@ -10,6 +10,7 @@ import { loadPlayerTotals } from './pbpstatsPlayers';
    Constants + helpers
 ──────────────────────────────────────────────────────────────────────────── */
 
+const CAM = "text-gray-500 active:text-white disabled:opacity-40 transition-colors";
 const ACCENT = '#2563eb';
 const MUTED = '#6b7280';
 const GREEN = '#22c55e';
@@ -679,23 +680,163 @@ function ZoneMap({ rows }) {
   );
 }
 
+/* ── Fine zones for the dots view (same layout as the game-page shot chart) ── */
+
+const PAD = 42; // side margin so the corner labels sit outside the court lines
+const ZONE_POS = {
+  ra: [250, 24], paint: [250, 150],
+  cl: [-PAD / 2, 70], cr: [CW + PAD / 2, 70],
+  mlb: [100, 92], mrb: [400, 92], mle: [130, 212], mre: [370, 212],
+  alw: [30, 195], arw: [470, 195], alu: [82, 292], aru: [418, 292], ac: [250, 342],
+};
+const COARSE = {
+  ra: 'ra', paint: 'paint',
+  mlb: 'mid', mle: 'mid', mre: 'mid', mrb: 'mid',
+  alw: 'arc', alu: 'arc', ac: 'arc', aru: 'arc', arw: 'arc',
+  cl: 'lc', cr: 'rc',
+};
+const ZONE_TABLE_ROWS = [
+  ['ra', 'Restricted'], ['paint', 'Paint (non-RA)'], ['mid', 'Mid-range'],
+  ['arc', 'Arc 3'], ['lc', 'L Corner 3'], ['rc', 'R Corner 3'],
+];
+
+function fineZoneOf(x, y, isThree) {
+  const dx = x - HX, dy = y - HY;
+  if (!isThree) {
+    if (Math.hypot(dx, dy) <= 40) return 'ra';
+    if (Math.abs(dx) <= 80 && y <= 190) return 'paint';
+  }
+  const side = dx < 0 ? 'l' : 'r';
+  const ang = (Math.abs(Math.atan2(dx, dy)) * 180) / Math.PI;
+  if (isThree) {
+    if (y < ARC_Y) return `c${side}`;
+    if (ang <= 22) return 'ac';
+    return `a${side}${ang <= 50 ? 'u' : 'w'}`;
+  }
+  return `m${side}${ang > 50 ? 'b' : 'e'}`;
+}
+
+function buildZoneAgg(shots) {
+  const fine = {}, coarse = {};
+  let fgm = 0, tpm = 0, tpa = 0;
+  shots.forEach(([x, y, made]) => {
+    const three = ['Arc3', 'Corner3'].includes(zoneOf(x, y));
+    const z = fineZoneOf(x, y, three);
+    [[fine, z], [coarse, COARSE[z]]].forEach(([o, k]) => {
+      const c = o[k] || (o[k] = { m: 0, a: 0 });
+      c.a += 1;
+      if (made) c.m += 1;
+    });
+    if (made) fgm++;
+    if (three) { tpa++; if (made) tpm++; }
+  });
+  const fga = shots.length;
+  return { fine, coarse, totals: { fgm, fga, tpm, tpa, efg: fga ? ((fgm + 0.5 * tpm) / fga) * 100 : 0 } };
+}
+
+function ZoneOverlay({ fine }) {
+  const ray = (d, r1, r2, sign) => {
+    const sx = Math.sin((d * Math.PI) / 180) * sign, sy = Math.cos((d * Math.PI) / 180);
+    return { x1: HX + sx * r1, y1: HY + sy * r1, x2: HX + sx * r2, y2: HY + sy * r2 };
+  };
+  const dash = { stroke: '#a1a1aa', strokeOpacity: 0.3, strokeWidth: 1.5, strokeDasharray: '3 4' };
+  const lines = [
+    ...[-1, 1].flatMap(sg => [ray(50, 104, 325, sg), ray(22, R3, 345, sg)]),
+    { x1: -PAD, y1: ARC_Y, x2: CORNER_X, y2: ARC_Y },
+    { x1: CW - CORNER_X, y1: ARC_Y, x2: CW + PAD, y2: ARC_Y },
+  ];
+  const halo = { fill: '#fff', paintOrder: 'stroke', stroke: '#0a0a0a', strokeWidth: 3, strokeLinejoin: 'round' };
+  return (
+    <g style={{ pointerEvents: 'none' }}>
+      <circle cx={HX} cy={HY} r="40" fill="none" {...dash} />
+      {lines.map((l, i) => <line key={i} {...l} {...dash} />)}
+      {Object.entries(ZONE_POS).map(([key, [x, y]]) => {
+        const z = fine[key];
+        if (!z) return null;
+        const corner = key === 'cl' || key === 'cr';
+        return (
+          <g key={key} transform={`translate(${x} ${y})`} textAnchor="middle">
+            <text x={0} y={-1} style={{ ...halo, fontSize: corner ? 11 : 14, fontWeight: 700 }}>{((z.m / z.a) * 100).toFixed(1)}%</text>
+            <text x={0} y={corner ? 11 : 13} style={{ ...halo, fill: '#a1a1aa', fontSize: corner ? 9.5 : 11, fontWeight: 600 }}>{z.m}-{z.a}</text>
+          </g>
+        );
+      })}
+    </g>
+  );
+}
+
+function ZoneTable({ zones, total }) {
+  const cols = '1fr 60px 66px 52px';
+  const pct = (m, a) => (a ? `${((m / a) * 100).toFixed(1)}%` : '–');
+  const share = a => (total.fga ? `${Math.round((a / total.fga) * 100)}%` : '–');
+  const head = { fontSize: 10, color: MUTED, fontWeight: 600, letterSpacing: '0.06em', textTransform: 'uppercase' };
+  const line = (r, top) => (
+    <div key={r.label} style={{ display: 'grid', gridTemplateColumns: cols, alignItems: 'center', padding: '6px 0', borderTop: `1px solid ${top || '#171717'}`, fontSize: 13, fontVariantNumeric: 'tabular-nums' }}>
+      <span style={{ color: '#d4d4d8', fontWeight: 600 }}>{r.label}</span>
+      <span style={{ textAlign: 'right', color: '#e4e4e7' }}>{r.fg}</span>
+      <span style={{ textAlign: 'right', color: '#fff', fontWeight: 700 }}>{r.pct}</span>
+      <span style={{ textAlign: 'right', color: MUTED }}>{r.share}</span>
+    </div>
+  );
+  const body = ZONE_TABLE_ROWS.map(([k, label]) => {
+    const z = zones[k] || { m: 0, a: 0 };
+    return { label, fg: `${z.m}-${z.a}`, pct: pct(z.m, z.a), share: share(z.a) };
+  });
+  const foot = [
+    { label: 'Total', fg: `${total.fgm}-${total.fga}`, pct: pct(total.fgm, total.fga), share: total.fga ? '100%' : '–' },
+    { label: '3PT', fg: `${total.tpm}-${total.tpa}`, pct: pct(total.tpm, total.tpa), share: share(total.tpa) },
+    { label: 'eFG', fg: '', pct: total.fga ? `${total.efg.toFixed(1)}%` : '–', share: '' },
+  ];
+  return (
+    <div style={{ marginTop: 14 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: cols, paddingBottom: 4, ...head }}>
+        <span>Zone</span>
+        <span style={{ textAlign: 'right' }}>FG</span>
+        <span style={{ textAlign: 'right' }}>FG%</span>
+        <span style={{ textAlign: 'right' }}>Share</span>
+      </div>
+      {body.map(r => line(r))}
+      {foot.map((r, i) => line(r, i === 0 ? '#3f3f46' : undefined))}
+    </div>
+  );
+}
+
+function ZoneSwitch({ on, onToggle }) {
+  return (
+    <button
+      type="button" role="switch" aria-checked={on} onClick={onToggle}
+      style={{ display: 'flex', alignItems: 'center', gap: 8, background: 'none', border: 'none', cursor: 'pointer', color: MUTED, fontSize: 12, fontWeight: 600, padding: 0 }}
+    >
+      Zones
+      <span style={{ position: 'relative', width: 40, height: 24, borderRadius: 12, background: on ? '#2563eb' : '#3f3f46', transition: 'background 0.2s' }}>
+        <span style={{ position: 'absolute', top: 2, left: 2, width: 20, height: 20, borderRadius: 10, background: '#fff', transform: `translateX(${on ? 16 : 0}px)`, transition: 'transform 0.2s' }} />
+      </span>
+    </button>
+  );
+}
+
 /* ── Shot dots ── */
 
-function ShotDots({ shots, loading }) {
+function ShotDots({ shots, loading, zonesOn, onToggleZones, agg }) {
   const made = shots.filter(s => s[2]);
   const missD = shots.filter(s => !s[2]).map(([x, y]) => `M${x - 5} ${y - 5}l10 10m-10 0l10-10`).join('');
   return (
     <div>
-      <svg viewBox={`0 0 ${CW} ${CH}`} style={{ width: '100%', height: 'auto', display: 'block', borderRadius: 16, background: '#0a0a0a' }}>
+      <svg viewBox={`${-PAD} 0 ${CW + PAD * 2} ${CH}`} style={{ width: '100%', height: 'auto', display: 'block', borderRadius: 16, background: '#0a0a0a' }}>
         <CourtLines opacity={0.25} />
         <path d={missD} fill="none" stroke="#71717a" strokeWidth="2" strokeLinecap="round" />
         {made.map((s, i) => <circle key={i} cx={s[0]} cy={s[1]} r="6" fill="#3b82f6" fillOpacity="0.85" />)}
+        {zonesOn && <ZoneOverlay fine={agg.fine} />}
       </svg>
-      <div style={{ display: 'flex', justifyContent: 'center', gap: 14, marginTop: 12, fontSize: 11, color: MUTED, fontWeight: 600 }}>
-        <span style={{ color: '#3b82f6' }}>● <span style={{ color: MUTED }}>Made</span></span>
-        <span>× Missed</span>
-        <span>{made.length}-{shots.length} FG{loading ? ' · loading…' : ''}</span>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 12, fontSize: 11, color: MUTED, fontWeight: 600 }}>
+        <div style={{ display: 'flex', gap: 14 }}>
+          <span style={{ color: '#3b82f6' }}>● <span style={{ color: MUTED }}>Made</span></span>
+          <span>× Missed</span>
+          <span>{made.length}-{shots.length} FG{loading ? ' · loading…' : ''}</span>
+        </div>
+        <div data-nosnap="1"><ZoneSwitch on={zonesOn} onToggle={onToggleZones} /></div>
       </div>
+      {zonesOn && <ZoneTable zones={agg.coarse} total={agg.totals} />}
     </div>
   );
 }
@@ -858,6 +999,15 @@ const filtered = player !== ALL || type !== ALL || game !== ALL;
       return { players: count(3), types: count(4), games };
     }, [dots.shots]);
   
+    const [zonesOn, setZonesOn] = useState(false);
+    const cardRef = useRef(null);
+    const agg = useMemo(() => buildZoneAgg(shown), [shown]);
+    const snapReady = !!t && (view !== 'dots' || shown.length > 0);
+    const { snap, busy } = useSnap(
+      cardRef, `${teamAbbr}-shot-chart`, snapReady,
+      `${view}|${player}|${type}|${game}|${zonesOn ? 1 : 0}|${shown.length}`, haptic
+    );
+
     if (!teamZones) return <Empty>Shot zone data isn't available yet.</Empty>;
   
     let chart;
@@ -870,18 +1020,12 @@ const filtered = player !== ALL || type !== ALL || game !== ALL;
     } else if (view === 'map') {
       chart = <ZoneMap rows={t.rows} />;
     } else if (shown.length) {
-      chart = <ShotDots shots={shown} loading={dots.status === 'loading'} />;
-    } else if (dots.status === 'error') {
       chart = (
-        <Empty>
-          <div>Shot locations aren't available right now.</div>
-          <button
-            onClick={() => { haptic('light'); setRetry(n => n + 1); }}
-            style={{ marginTop: 12, background: 'none', border: 'none', color: ACCENT, fontSize: 13, fontWeight: 700, cursor: 'pointer' }}
-          >
-            Try again
-          </button>
-        </Empty>
+        <ShotDots
+          shots={shown} loading={dots.status === 'loading'}
+          zonesOn={zonesOn} agg={agg}
+          onToggleZones={() => { haptic('light'); setZonesOn(z => !z); }}
+        />
       );
     } else if (dots.status === 'ready') {
       chart = <Empty>No shot locations yet.</Empty>;
@@ -891,7 +1035,20 @@ const filtered = player !== ALL || type !== ALL || game !== ALL;
   
     return (
       <div>
-        <SectionTitle>Shot chart</SectionTitle>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+  <SectionTitle>Shot chart</SectionTitle>
+  {snapReady && (
+    <button
+      onClick={snap}
+      disabled={busy}
+      aria-label="Share screenshot"
+      className={`${CAM} flex items-center justify-center`}
+      style={{ width: 28, height: 28, background: 'none', border: 'none', cursor: 'pointer' }}
+    >
+      <Camera size={20} strokeWidth={2} />
+    </button>
+  )}
+</div>
         <Pills items={VIEWS} value={view} onChange={v => { haptic('selection'); setView(v); }} />
   
         <div style={{ marginBottom: 14 }}>
@@ -922,7 +1079,19 @@ const filtered = player !== ALL || type !== ALL || game !== ALL;
           )}
         </div>
   
-        {chart}
+        <div ref={cardRef} style={{ background: '#000', border: '1px solid #171717', borderRadius: 16, padding: '16px 14px 12px' }}>
+  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 8, marginBottom: 12 }}>
+    <div style={{ ...heading, fontSize: 20, fontWeight: 700, lineHeight: 1.15 }}>{teamAbbr} Shot Chart</div>
+    <div style={{ fontSize: 11, color: MUTED, fontWeight: 600, whiteSpace: 'nowrap' }}>{season}</div>
+  </div>
+  {filtered && (
+    <div style={{ fontSize: 12, color: MUTED, marginTop: -6, marginBottom: 12 }}>
+      {[player !== ALL && (options.players.find(([v]) => v === player)?.[0] || player), type !== ALL && type, game !== ALL && game].filter(Boolean).join(' · ')}
+    </div>
+  )}
+  {chart}
+  <div style={{ marginTop: 10, fontSize: 10, color: MUTED, fontWeight: 700, letterSpacing: '0.08em' }}>SLATE · ESPN</div>
+</div>
   
         {t && (
           <div style={{ marginTop: 28 }}>
@@ -1354,7 +1523,7 @@ function useSnap(cardRef, name, ready, dep, haptic) {
   const fileRef = useRef(null);
   const [busy, setBusy] = useState(false);
   const render = async () => {
-    const opts = { pixelRatio: 3, backgroundColor: '#000' };
+    const opts = { pixelRatio: 3, backgroundColor: '#000', filter: n => !(n.dataset && n.dataset.nosnap) };
     await toPng(cardRef.current, opts); // Safari drops images/fonts on the first pass
     const url = await toPng(cardRef.current, opts);
     const blob = await (await fetch(url)).blob();

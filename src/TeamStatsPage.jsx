@@ -286,7 +286,7 @@ function ComparePicker({ currentAbbr, onPick, onClose }) {
 export default function TeamStatsPage({
   teamInfo, stats, loading, leagueRankings,
   isFavorite, onToggleFavorite, onOpenStandings, onOpenRoster,
-  onRecentGameClick, onTeamClick, loadTeamStats, onHaptic, onOpenSalary, onOpenLeaderboard,
+  onRecentGameClick, onTeamClick, loadTeamStats, onHaptic, onOpenSalary, onOpenLeaderboard, wowy,
 }) {
     const [pickerOpen, setPickerOpen] = useState(false);
     const [advancedOpen, setAdvancedOpen] = useState(false);
@@ -470,7 +470,9 @@ export default function TeamStatsPage({
   teamLogo={logo}
 />
 
-      <SeasonLineups teamAbbr={abbr} schedule={stats.fullSchedule} />
+{wowy}
+
+<SeasonLineups teamAbbr={abbr} schedule={stats.fullSchedule} />
 
       {advancedOpen && (
         <Suspense fallback={<div className="fixed inset-0 z-[120] bg-black flex items-center justify-center text-gray-400 text-sm">Loading…</div>}>

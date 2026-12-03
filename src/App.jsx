@@ -4444,7 +4444,17 @@ onClick={(e) => {
             onTeamClick={handleTeamClick}
             onRecentGameClick={handleRecentGameClick}
             loadTeamStats={getTeamStatsData}
-            onOpenSalary={() => setShowSalary(true)}
+                       onOpenSalary={() => setShowSalary(true)}
+            wowy={teamStats ? (
+              <div data-no-swipe>
+                <TeamWowy
+                  key={`wowy-team-${selectedTeamInfo.abbr}`}
+                  abbr={selectedTeamInfo.abbr}
+                  teamId={espnTeamIds[selectedTeamInfo.abbr]}
+                  games={(teamStats.fullSchedule || []).filter(g => g.completed && !g.isPre)}
+                />
+              </div>
+            ) : null}
             onOpenLeaderboard={openLeaderboard}
             onOpenRoster={async () => {
               setShowRoster(true);
@@ -4469,19 +4479,7 @@ onClick={(e) => {
             }}
           />
 
-          {teamStats && (
-            <div data-no-swipe>
-              <TeamWowy
-                key={`wowy-team-${selectedTeamInfo.abbr}`}
-                abbr={selectedTeamInfo.abbr}
-                teamId={espnTeamIds[selectedTeamInfo.abbr]}
-                games={(teamStats.fullSchedule || []).filter(g => g.completed && !g.isPre)}
-              />
-            </div>
-          )}
-
-          
-
+        
         </div>
       </div>
     </div>
