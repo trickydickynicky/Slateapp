@@ -117,11 +117,11 @@ export function TeamWowy({ teamId, abbr, games = [] }) {
 
   const headerAction = !started ? (
     <button
-      onClick={() => setStarted(true)}
+      onClick={() => { trigger('light'); setStarted(true); }}
       disabled={!total}
-      className="rounded-full bg-blue-600 px-3 py-1 text-xs font-bold text-white disabled:opacity-40"
+      className="ml-auto text-xs font-bold text-blue-500 disabled:opacity-40"
     >
-      Load all {total} games
+      {`Show all ${total} games`}
     </button>
   ) : !allLoaded ? (
     <span className="text-xs text-zinc-500">Loading {loaded.length}/{total}…</span>

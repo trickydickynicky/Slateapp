@@ -277,7 +277,7 @@ function LineupsView({ title, teams, loading = false, progress = '', compact = f
   });
 
   const active = Object.keys(filter).length > 0;
-  const LIMIT = 15;
+  const LIMIT = 5;
   const shown = showAll ? rows : rows.slice(0, LIMIT);
   const tot = rows.reduce(
     (t, l) => ({ sec: t.sec + l.sec, pts: t.pts + l.pts, opp: t.opp + l.opp, poss: t.poss + l.poss }),
