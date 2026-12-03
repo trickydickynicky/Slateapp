@@ -18,6 +18,7 @@ const FALLBACK_HOME = '#3B82F6';
 const FALLBACK_AWAY = '#EF4444';
 const FALLBACK_ALT = '#F59E0B';
 const CARD_BG = '#18181b'; // zinc-900, what the card sits on
+const COLOR_OVERRIDE = { CLE: '#FDBB30' }; // chart-only colors for teams whose main color is too dark
 
 /* =====================================================================
    PURE TRANSFORM LOGIC (exported so it can be tested)
@@ -584,11 +585,11 @@ export default function Momentum({ gameId, status, home: homeProp, away: awayPro
     const hp = homeProp || {};
     const ap = awayProp || {};
     const homeColor = pickColor(
-      [hp.color, sum.home?.color, sum.home?.alt],
+      [COLOR_OVERRIDE[hp.abbr], hp.color, sum.home?.color, sum.home?.alt],
       [FALLBACK_HOME, FALLBACK_ALT]
     );
     const awayColor = pickColor(
-      [ap.color, sum.away?.color, sum.away?.alt],
+      [COLOR_OVERRIDE[ap.abbr], ap.color, sum.away?.color, sum.away?.alt],
       [FALLBACK_AWAY, FALLBACK_ALT, '#A1A1AA'],
       homeColor
     );
@@ -598,7 +599,7 @@ export default function Momentum({ gameId, status, home: homeProp, away: awayPro
     };
   }, [data, homeProp, awayProp]);
 
-  const card = 'bg-black rounded-2xl p-4 mb-4';
+  const card = 'bg-black rounded-2xl py-4 mb-4';
 
   if (!gameId) return null;
 
