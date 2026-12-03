@@ -368,6 +368,7 @@ useEffect(() => {
       if (Math.abs(dx) < 6 && Math.abs(dy) < 6) return;
       if (Math.abs(dy) > Math.abs(dx)) { sx = null; return; }
       if (tabClaim.current) { sx = null; return; }   // the tab swipe has this one
+      if (e.target.closest && e.target.closest('[data-no-swipe]')) { sx = null; return; }   // chart owns its touches
       if (sc) {
         const atLeft = sc.scrollLeft <= 1;
         const atRight = sc.scrollLeft >= sc.scrollWidth - sc.clientWidth - 1;
@@ -3390,6 +3391,7 @@ className="bg-black rounded-2xl px-6 pt-4 pb-1 mb-2 select-none cursor-grab acti
   </div>
 )}
 
+<div data-no-swipe style={{ touchAction: 'none' }}>
 <Momentum
   action={!selectedGame.isPreGame ? (
     <button
@@ -3404,6 +3406,8 @@ className="bg-black rounded-2xl px-6 pt-4 pb-1 mb-2 select-none cursor-grab acti
   home={{ abbr: selectedGame.homeTeam, logo: selectedGame.homeLogo, color: teamColors[selectedGame.homeTeam] }}
   away={{ abbr: selectedGame.awayTeam, logo: selectedGame.awayLogo, color: teamColors[selectedGame.awayTeam] }}
 />
+
+</div>
 
 {/* Team Selection Tabs */}
 <div className="flex gap-2 mb-3">
