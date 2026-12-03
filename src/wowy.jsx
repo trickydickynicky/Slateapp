@@ -152,6 +152,8 @@ export default function Wowy({
   games,
   defaultSelected = [],
   onSelectionChange,
+  headerAction,
+  emptyText,
 }) {
   const [sel, setSel] = useState(defaultSelected.slice(0, 5));
   const [tab, setTab] = useState("overview");
@@ -259,9 +261,11 @@ export default function Wowy({
         <h4 className="text-xs font-semibold uppercase tracking-widest text-gray-400" style={HEADING}>
           WOWY
         </h4>
-        <span className="text-xs text-zinc-500">
-          {gameCount > 0 ? `${gameCount} game${gameCount === 1 ? "" : "s"}` : ""}
-        </span>
+        {headerAction || (
+          <span className="text-xs text-zinc-500">
+            {gameCount > 0 ? `${gameCount} game${gameCount === 1 ? "" : "s"}` : ""}
+          </span>
+        )}
       </div>
 
          {/* pickers */}
@@ -367,7 +371,7 @@ export default function Wowy({
 
       {/* body */}
       {!segments.length ? (
-        <p className="py-8 text-center text-sm text-zinc-500">No lineup data yet.</p>
+              <p className="py-8 text-center text-sm text-zinc-500">{emptyText || "No lineup data yet."}</p>
       ) : !n ? (
         <p className="py-8 text-center text-sm text-zinc-500">
           Pick up to 5 players to see how {teamAbbr || "the team"} performs with them on and off the floor.

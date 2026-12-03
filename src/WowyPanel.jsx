@@ -112,41 +112,32 @@ export function TeamWowy({ teamId, abbr, games = [] }) {
     [loaded]
   );
 
-  if (!started) {
-    return (
-        <div className="mt-4">
-        <button
-          onClick={() => setStarted(true)}
-          disabled={!games.length}
-          className="w-full rounded-xl bg-zinc-800 py-3 text-sm font-bold text-white disabled:opacity-40"
-          style={{ fontFamily: 'Rajdhani, sans-serif' }}
-        >
-          Load WOWY ({games.length} games)
-        </button>
-      </div>
-    );
-  }
+  const total = games.length;
+  const allLoaded = started && loaded.length >= total;
+
+  const headerAction = !started ? (
+    <button
+      onClick={() => setStarted(true)}
+      disabled={!total}
+      className="rounded-full bg-blue-600 px-3 py-1 text-xs font-bold text-white disabled:opacity-40"
+    >
+      Load all {total} games
+    </button>
+  ) : !allLoaded ? (
+    <span className="text-xs text-zinc-500">Loading {loaded.length}/{total}…</span>
+  ) : null;
 
   return (
-    <>
-      {loaded.length < games.length && (
-        <div className="mt-4 text-center text-xs text-zinc-500">
-          Loading games {loaded.length}/{games.length}…
-        </div>
-      )}
-      {loaded.length === 0 ? (
-        <Msg>Loading WOWY…</Msg>
-      ) : (
-        <Wowy
-          key={`${abbr}-${loaded.length === games.length ? 'full' : 'partial'}`}
-          segments={segments}
-          players={players}
-          teamAbbr={abbr}
-          teamLogo={logoOf(abbr)}
-          teamColor={ringColor(undefined)}
-          games={pickerGames}
-        />
-      )}
-    </>
+    <Wowy
+      key={`${abbr}-${allLoaded ? 'full' : 'partial'}`}
+      segments={segments}
+      players={players}
+      teamAbbr={abbr}
+      teamLogo={logoOf(abbr)}
+      teamColor={ringColor(undefined)}
+      games={pickerGames}
+      headerAction={headerAction}
+      emptyText={!started ? `Tap "Load all ${total} games" to see season WOWY.` : 'Loading WOWY…'}
+    />
   );
 }
