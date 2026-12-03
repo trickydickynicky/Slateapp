@@ -19,7 +19,7 @@ const buildPlayers = (map) =>
 const cleanSegs = (segs) => (DROP_GARBAGE ? segs.filter((s) => !s.gt) : segs);
 
 const Msg = ({ children }) => (
-  <div className="mx-3 my-4 rounded-2xl border border-zinc-800 bg-zinc-900 px-4 py-6 text-center text-sm text-zinc-500">
+    <div className="mt-4 py-6 text-center text-sm text-zinc-500">
     {children}
   </div>
 );
@@ -114,11 +114,11 @@ export function TeamWowy({ teamId, abbr, games = [] }) {
 
   if (!started) {
     return (
-      <div className="mx-3 my-4">
+        <div className="mt-4">
         <button
           onClick={() => setStarted(true)}
           disabled={!games.length}
-          className="w-full rounded-2xl border border-zinc-800 bg-zinc-900 py-4 text-sm font-bold text-white disabled:opacity-40"
+          className="w-full rounded-xl bg-zinc-800 py-3 text-sm font-bold text-white disabled:opacity-40"
           style={{ fontFamily: 'Rajdhani, sans-serif' }}
         >
           Load WOWY ({games.length} games)
@@ -130,7 +130,7 @@ export function TeamWowy({ teamId, abbr, games = [] }) {
   return (
     <>
       {loaded.length < games.length && (
-        <div className="mx-3 mt-4 text-center text-xs text-zinc-500">
+        <div className="mt-4 text-center text-xs text-zinc-500">
           Loading games {loaded.length}/{games.length}…
         </div>
       )}

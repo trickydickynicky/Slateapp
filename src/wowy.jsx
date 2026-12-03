@@ -20,7 +20,7 @@
 //   }
 //   If `poss` is omitted it is estimated as fga + 0.44*fta - oreb + tov.
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Users, Calendar, ChevronDown, Check } from "lucide-react";
 
 /* ---------- look & feel (edit these to retheme) ---------- */
@@ -157,6 +157,20 @@ export default function Wowy({
   const [tab, setTab] = useState("overview");
   const [panel, setPanel] = useState(null); // 'players' | 'games' | null
   const [gameIds, setGameIds] = useState(null); // null = all games
+  const pickerRef = useRef(null);
+
+  useEffect(() => {
+    if (!panel) return undefined;
+    const onOutside = (e) => {
+        if (!e.target.closest("[data-picker]")) setPanel(null);
+    };
+    document.addEventListener("mousedown", onOutside);
+    document.addEventListener("touchstart", onOutside, { passive: true });
+    return () => {
+      document.removeEventListener("mousedown", onOutside);
+      document.removeEventListener("touchstart", onOutside);
+    };
+  }, [panel]);
 
   const gameSet = useMemo(() => (gameIds ? new Set(gameIds) : null), [gameIds]);
   const filtered = useMemo(
@@ -239,21 +253,23 @@ export default function Wowy({
   const lineupW = Math.max(n, 1) * (av + 8) + 24;
 
   return (
-    <section className="mx-3 my-4 overflow-hidden rounded-2xl border border-zinc-800 bg-zinc-900">
+<section className="mt-4">
       {/* title */}
-      <div className="flex items-baseline justify-between px-4 pt-3">
-        <h3 className="text-lg font-bold tracking-wide text-white" style={HEADING}>
+      <div className="flex items-baseline justify-between">
+        <h4 className="text-xs font-semibold uppercase tracking-widest text-gray-400" style={HEADING}>
           WOWY
-        </h3>
+        </h4>
         <span className="text-xs text-zinc-500">
           {gameCount > 0 ? `${gameCount} game${gameCount === 1 ? "" : "s"}` : ""}
         </span>
       </div>
 
-      {/* pickers */}
-      <div className="flex flex-wrap gap-2 px-4 pt-2">
+         {/* pickers */}
+         <div ref={pickerRef}>
+      <div className="flex flex-wrap gap-2 pt-3">
         <button
-          onClick={() => setPanel(panel === "players" ? null : "players")}
+           data-picker
+           onClick={() => setPanel(panel === "players" ? null : "players")}
           className={`flex items-center gap-2 rounded-xl border px-3 py-2 text-sm font-medium ${
             panel === "players" ? "border-blue-600 bg-blue-600/10 text-white" : "border-zinc-800 bg-zinc-800/60 text-zinc-200"
           }`}
@@ -264,7 +280,8 @@ export default function Wowy({
         </button>
         {games && games.length > 1 && (
           <button
-            onClick={() => setPanel(panel === "games" ? null : "games")}
+          data-picker
+          onClick={() => setPanel(panel === "games" ? null : "games")}
             className={`flex items-center gap-2 rounded-xl border px-3 py-2 text-sm font-medium ${
               panel === "games" ? "border-blue-600 bg-blue-600/10 text-white" : "border-zinc-800 bg-zinc-800/60 text-zinc-200"
             }`}
@@ -277,7 +294,7 @@ export default function Wowy({
       </div>
 
       {panel === "players" && (
-        <div className="mx-4 mt-2 grid grid-cols-2 gap-1.5 rounded-xl border border-zinc-800 bg-black/40 p-2">
+                <div data-picker className="mt-2 grid grid-cols-2 gap-1.5 rounded-xl border border-zinc-800 bg-black/40 p-2">
           {roster.map((p) => {
             const on = sel.includes(p.id);
             const locked = !on && n >= 5;
@@ -311,7 +328,7 @@ export default function Wowy({
       )}
 
       {panel === "games" && games && (
-        <div className="mx-4 mt-2 max-h-56 overflow-y-auto rounded-xl border border-zinc-800 bg-black/40 p-1">
+               <div data-picker className="mt-2 max-h-56 overflow-y-auto rounded-xl border border-zinc-800 bg-black/40 p-1">
           <button onClick={() => setGameIds(null)} className="w-full rounded-lg px-3 py-2 text-left text-sm font-medium text-blue-500">
             All games
           </button>
@@ -331,8 +348,10 @@ export default function Wowy({
         </div>
       )}
 
-      {/* tabs */}
-      <div className="mt-3 flex gap-5 border-b border-zinc-800 px-4">
+</div>
+
+{/* tabs */}
+      <div className="mt-3 flex gap-5 border-b border-zinc-800">
         {Object.entries(TABS).map(([id, t]) => (
           <button
             key={id}
@@ -348,20 +367,20 @@ export default function Wowy({
 
       {/* body */}
       {!segments.length ? (
-        <p className="px-4 py-8 text-center text-sm text-zinc-500">No lineup data yet.</p>
+        <p className="py-8 text-center text-sm text-zinc-500">No lineup data yet.</p>
       ) : !n ? (
-        <p className="px-4 py-8 text-center text-sm text-zinc-500">
+        <p className="py-8 text-center text-sm text-zinc-500">
           Pick up to 5 players to see how {teamAbbr || "the team"} performs with them on and off the floor.
         </p>
       ) : !rows.length ? (
-        <p className="px-4 py-8 text-center text-sm text-zinc-500">No minutes for this selection.</p>
+        <p className="py-8 text-center text-sm text-zinc-500">No minutes for this selection.</p>
       ) : (
         <div className="overflow-x-auto">
           <table className="w-full border-collapse text-center" style={{ minWidth: wide ? 780 : undefined }}>
             <thead>
-              <tr className="border-b border-zinc-800 bg-zinc-900">
+              <tr className="border-b border-zinc-800 bg-black">
                 <th
-                  className="sticky left-0 z-10 bg-zinc-900 px-3 py-2 text-left text-[11px] font-semibold tracking-wide text-zinc-400"
+                  className="sticky left-0 z-10 bg-black pr-3 py-2 text-left text-[11px] font-semibold tracking-wide text-zinc-400"
                   style={{ width: lineupW, minWidth: lineupW }}
                 >
                   <span className="flex items-center gap-1.5">
@@ -382,7 +401,7 @@ export default function Wowy({
                   <tr>
                     <td
                       rowSpan={sub ? 2 : 1}
-                      className="sticky left-0 z-10 border-b border-zinc-800/70 bg-zinc-900 px-3 py-2 align-middle"
+                      className="sticky left-0 z-10 border-b border-zinc-800/70 bg-black pr-3 py-2 align-middle"
                     >
                       <div className="flex gap-2">
                         {sel.map((id, i) => (
@@ -411,7 +430,7 @@ export default function Wowy({
               ))}
               {onOff && (
                 <tr className="bg-black/30">
-                  <td className="sticky left-0 z-10 bg-zinc-900 px-3 py-3 text-left text-xs font-bold tracking-wide text-zinc-300">
+                  <td className="sticky left-0 z-10 bg-black pr-3 py-3 text-left text-xs font-bold tracking-wide text-zinc-300">
                     ON - OFF
                   </td>
                   {cols.map((c) =>
@@ -430,7 +449,7 @@ export default function Wowy({
         </div>
       )}
 
-      <p className="px-4 pb-3 pt-2 text-[11px] leading-snug text-zinc-600">
+      <p className="pb-3 pt-2 text-[11px] leading-snug text-zinc-600">
         Small colored numbers compare each row to {teamAbbr || "the team"}'s overall mark
         {gameIds ? " in the selected games" : ""}. Green is better, red is worse.
       </p>
