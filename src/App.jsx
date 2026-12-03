@@ -23,7 +23,7 @@ import useOnCourt from './useOnCourt';
 import NetRatingView from './NetRatingView';
 import ShotChart from './ShotChart';
 import { GameWowy, TeamWowy } from './WowyPanel';
-import Wowy from './Wowy';
+import Wowy from './wowy';
 import { warmOnOff } from './usePlayerOnOff';
 import SplashIntro from './SplashIntro';
 const GameReplay = lazy(() => import('./GameReplay'));
