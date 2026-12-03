@@ -14,8 +14,116 @@ const heading = { fontFamily: 'Rajdhani, sans-serif' };
 
 /* Court units are tenths of a foot, hoop at (250, 52.5), same as TeamAdvanced */
 const CW = 500, CH = 400, HX = 250, HY = 52.5, R3 = 237.5, CORNER_X = 30;
+const PAD = 42; // side margin so the corner labels sit outside the court lines
 const ARC_Y = HY + Math.sqrt(R3 ** 2 - (HX - CORNER_X) ** 2);
 const THREE_PATH = `M${CORNER_X} 0 V${ARC_Y} A${R3} ${R3} 0 0 0 ${CW - CORNER_X} ${ARC_Y} V0`;
+
+/* ---- Shot zones. Same tenths-of-a-foot units as the court; angle 0 = straight out from the hoop. ---- */
+const ZONE_POS = {
+  ra: [250, 24], paint: [250, 150],
+  cl: [-PAD / 2, 70], cr: [CW + PAD / 2, 70],
+  mlb: [100, 92], mrb: [400, 92], mle: [130, 212], mre: [370, 212],
+  alw: [30, 195], arw: [470, 195], alu: [82, 292], aru: [418, 292], ac: [250, 342],
+};
+const COARSE = {
+  ra: 'ra', paint: 'paint',
+  mlb: 'mid', mle: 'mid', mre: 'mid', mrb: 'mid',
+  alw: 'arc', alu: 'arc', ac: 'arc', aru: 'arc', arw: 'arc',
+  cl: 'lc', cr: 'rc',
+};
+const ZONE_ROWS = [
+  [['ra', 'Restricted'], ['paint', 'Paint (non-RA)']],
+  [['mid', 'Mid-range'], ['arc', 'Arc 3'], ['lc', 'L Corner 3']],
+  [['rc', 'R Corner 3']],
+];
+
+function zoneOf(s) {
+  const dx = s.x - HX;
+  const dy = s.y - HY;
+  if (!s.isThree) {
+    if (Math.hypot(dx, dy) <= 40) return 'ra';
+    if (Math.abs(dx) <= 80 && s.y <= 190) return 'paint';
+  }
+  const side = dx < 0 ? 'l' : 'r';
+  const ang = (Math.abs(Math.atan2(dx, dy)) * 180) / Math.PI;
+  if (s.isThree) {
+    if (s.y < ARC_Y) return `c${side}`;
+    if (ang <= 22) return 'ac';
+    return `a${side}${ang <= 50 ? 'u' : 'w'}`;
+  }
+  return `m${side}${ang > 50 ? 'b' : 'e'}`;
+}
+
+function ZoneOverlay({ fineZ }) {
+  const ray = (d, r1, r2, sign) => {
+    const sx = Math.sin((d * Math.PI) / 180) * sign;
+    const sy = Math.cos((d * Math.PI) / 180);
+    return { x1: HX + sx * r1, y1: HY + sy * r1, x2: HX + sx * r2, y2: HY + sy * r2 };
+  };
+  const dash = { stroke: '#a1a1aa', strokeOpacity: 0.3, strokeWidth: 1.5, strokeDasharray: '3 4' };
+  const lines = [
+    ...[-1, 1].flatMap((sg) => [ray(50, 104, 325, sg), ray(22, R3, 345, sg)]),
+    { x1: -PAD, y1: ARC_Y, x2: CORNER_X, y2: ARC_Y },
+    { x1: CW - CORNER_X, y1: ARC_Y, x2: CW + PAD, y2: ARC_Y },
+  ];
+  const halo = { fill: '#fff', paintOrder: 'stroke', stroke: '#0a0a0a', strokeWidth: 3, strokeLinejoin: 'round' };
+  return (
+    <g style={{ pointerEvents: 'none' }}>
+      <circle cx={HX} cy={HY} r="40" fill="none" {...dash} />
+      {lines.map((l, i) => <line key={i} {...l} {...dash} />)}
+      {Object.entries(ZONE_POS).map(([k, [x, y]]) => {
+        const z = fineZ[k];
+        if (!z) return null;
+        const corner = k === 'cl' || k === 'cr';
+        return (
+          <g key={k} textAnchor="middle">
+            <text x={x} y={y - 1} style={{ ...halo, fontSize: corner ? 11 : 14, fontWeight: 700 }}>{((z.m / z.a) * 100).toFixed(1)}%</text>
+            <text x={x} y={y + (corner ? 11 : 13)} style={{ ...halo, fill: '#a1a1aa', fontSize: corner ? 9.5 : 11, fontWeight: 600 }}>{z.m}-{z.a}</text>
+          </g>
+        );
+      })}
+    </g>
+  );
+}
+
+function ZoneGrid({ zones }) {
+  return (
+    <div style={{ marginTop: 16 }}>
+      {ZONE_ROWS.map((row, i) => (
+        <div key={i} style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: '8px 22px', marginTop: i ? 12 : 0 }}>
+          {row.map(([k, label]) => {
+            const z = zones[k];
+            return (
+              <div key={k} style={{ textAlign: 'center' }}>
+                <div style={{ fontSize: 24, fontWeight: 700, lineHeight: 1.1, color: '#fff' }}>
+                  {z ? ((z.m / z.a) * 100).toFixed(1) : '–'}
+                  {z && <span style={{ fontSize: 13, color: '#a1a1aa', marginLeft: 1 }}>%</span>}
+                </div>
+                <div style={{ fontSize: 10, color: MUTED, fontWeight: 600, letterSpacing: '0.04em', textTransform: 'uppercase', whiteSpace: 'nowrap', marginTop: 2 }}>
+                  {label} · {z ? `${z.m}-${z.a}` : '0-0'}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function ZoneSwitch({ on, onToggle }) {
+  return (
+    <button
+      type="button" role="switch" aria-checked={on} onClick={onToggle}
+      style={{ display: 'flex', alignItems: 'center', gap: 8, background: 'none', border: 'none', cursor: 'pointer', color: MUTED, fontSize: 12, fontWeight: 600, padding: 0 }}
+    >
+      Zones
+      <span style={{ position: 'relative', width: 40, height: 24, borderRadius: 12, background: on ? '#2563eb' : '#3f3f46', transition: 'background 0.2s' }}>
+        <span style={{ position: 'absolute', top: 2, left: 2, width: 20, height: 20, borderRadius: 10, background: '#fff', transform: `translateX(${on ? 16 : 0}px)`, transition: 'transform 0.2s' }} />
+      </span>
+    </button>
+  );
+}
 
 function CourtLines({ stroke = '#a1a1aa', opacity = 0.25 }) {
   const p = { fill: 'none', stroke, strokeOpacity: opacity, strokeWidth: 2 };
@@ -401,6 +509,7 @@ export default function ShotChart({ gameDetails, side, onHaptic, logo, abbr, opp
   const [full, setFull] = useState(false);
   const [player, setPlayer] = useState(ALL);
   const [type, setType] = useState(ALL);
+  const [zones, setZones] = useState(false);
   const [active, setActive] = useState(null);
 
   const data = useMemo(() => buildShots(gameDetails), [gameDetails?.plays, gameDetails?.boxscore]);
@@ -428,7 +537,18 @@ export default function ShotChart({ gameDetails, side, onHaptic, logo, abbr, opp
   const efg = fga ? ((fgm + 0.5 * tpm) / fga) * 100 : 0;
   const legend = `${fgm}-${fga} FG · ${tpm}-${tpa} 3PT · ${fga ? `${efg.toFixed(1)}%` : '–'} eFG`;
 
-  const { snap, busy } = useSnap(cardRef, `${abbr || 'team'}-shot-chart`, fga > 0 && (!logo || !!logoData), `${player}|${type}|${fga}|${fgm}|${active?.id || ''}|${logoData ? 1 : 0}`, haptic);
+  const fineZ = {};
+  const coarseZ = {};
+  shown.forEach((s) => {
+    const z = zoneOf(s);
+    [[fineZ, z], [coarseZ, COARSE[z]]].forEach(([o, k]) => {
+      const t = o[k] || (o[k] = { m: 0, a: 0 });
+      t.a += 1;
+      if (s.made) t.m += 1;
+    });
+  });
+
+  const { snap, busy } = useSnap(cardRef, `${abbr || 'team'}-shot-chart`, fga > 0 && (!logo || !!logoData), `${player}|${type}|${fga}|${fgm}|${active?.id || ''}|${logoData ? 1 : 0}|${zones ? 1 : 0}`, haptic);
 
   if (!tid) return null;
 
@@ -439,7 +559,7 @@ export default function ShotChart({ gameDetails, side, onHaptic, logo, abbr, opp
     <div
       style={{
         position: 'absolute', zIndex: 20, pointerEvents: 'none',
-        left: `${(active.x / CW) * 100}%`, top: `${(active.y / CH) * 100}%`,
+        left: `${((active.x + PAD) / (CW + PAD * 2)) * 100}%`, top: `${(active.y / CH) * 100}%`,
         transform: `translate(${active.x > 300 ? 'calc(-100% - 8px)' : '8px'}, ${active.y > 240 ? 'calc(-100% - 8px)' : '8px'})`,
         background: '#18181b', border: '1px solid #27272a', borderRadius: 10,
         padding: '7px 9px', fontSize: 11, lineHeight: 1.45, minWidth: 140, maxWidth: 190,
@@ -449,16 +569,17 @@ export default function ShotChart({ gameDetails, side, onHaptic, logo, abbr, opp
     </div>
   );
 
-  const chartBody = () => (
+  const chartBody = (snap) => (
     <>
         <div style={{ position: 'relative' }}>
           <svg
-            viewBox={`0 0 ${CW} ${CH}`}
-            style={{ width: '100%', height: 'auto', display: 'block', borderRadius: 16, background: '#0a0a0a' }}
+                   viewBox={`${-PAD} 0 ${CW + PAD * 2} ${CH}`}
+            style={{ width: '100%', height: 'auto', display: 'block', borderRadius: 16, background: '#0a0a0a', overflow: 'visible' }}
             onClick={() => setActive(null)}
           >
             <CourtLines />
             <ShotLayer shown={shown} fouls={foulsShown} active={active} onPick={(s, e) => { e.stopPropagation(); setActive(s); }} />
+            {zones && <ZoneOverlay fineZ={fineZ} />}
           </svg>
           {tip}
           {fga === 0 && (
@@ -468,14 +589,21 @@ export default function ShotChart({ gameDetails, side, onHaptic, logo, abbr, opp
           )}
         </div>
 
-        <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: '4px 14px', marginTop: 12, fontSize: 11, color: MUTED, fontWeight: 600 }}>
-          <span style={{ color: BLUE }}>● <span style={{ color: MUTED }}>Made</span></span>
-          <span>× Missed</span>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: snap ? 'center' : 'space-between', marginTop: 12, fontSize: 11, color: MUTED, fontWeight: 600 }}>
+          <div style={{ display: 'flex', gap: 14 }}>
+            <span style={{ color: BLUE }}>● <span style={{ color: MUTED }}>Made</span></span>
+            <span>× Missed</span>
+          </div>
+          {!snap && (
+            <ZoneSwitch on={zones} onToggle={() => { haptic('light'); setZones((z) => !z); setActive(null); }} />
+          )}
+        </div>
+        <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: '4px 14px', marginTop: 6, fontSize: 11, color: MUTED, fontWeight: 600 }}>
           <span>{fgm}-{fga} FG</span>
           <span>{tpm}-{tpa} 3PT</span>
           <span>{fga ? `${efg.toFixed(1)}%` : '–'} eFG</span>
-       
         </div>
+        {fga > 0 && <ZoneGrid zones={coarseZ} />}
     </>
   );
 
@@ -523,7 +651,7 @@ export default function ShotChart({ gameDetails, side, onHaptic, logo, abbr, opp
           </div>
           <div style={{ ...heading, fontSize: 20, fontWeight: 700, lineHeight: 1.15, padding: '0 4px', marginTop: 10 }}>{abbr ? `${abbr} ` : ''}Shot Chart</div>
           {sub && <div style={{ fontSize: 12, color: MUTED, padding: '0 4px', marginTop: 4 }}>{sub}</div>}
-          <div style={{ marginTop: 12 }}>{chartBody()}</div>
+          <div style={{ marginTop: 12 }}>{chartBody(true)}</div>
         </div>
       </div>
 
