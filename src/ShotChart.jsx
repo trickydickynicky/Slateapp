@@ -15,6 +15,7 @@ const heading = { fontFamily: 'Rajdhani, sans-serif' };
 /* Court units are tenths of a foot, hoop at (250, 52.5), same as TeamAdvanced */
 const CW = 500, CH = 400, HX = 250, HY = 52.5, R3 = 237.5, CORNER_X = 30;
 const PAD = 42; // side margin so the corner labels sit outside the court lines
+const VW = CW + PAD * 2; // full chart width including the margin
 const ARC_Y = HY + Math.sqrt(R3 ** 2 - (HX - CORNER_X) ** 2);
 const THREE_PATH = `M${CORNER_X} 0 V${ARC_Y} A${R3} ${R3} 0 0 0 ${CW - CORNER_X} ${ARC_Y} V0`;
 
@@ -54,7 +55,7 @@ function zoneOf(s) {
   return `m${side}${ang > 50 ? 'b' : 'e'}`;
 }
 
-function ZoneOverlay({ fineZ }) {
+function ZoneOverlay({ fineZ, k = 1 }) {
   const ray = (d, r1, r2, sign) => {
     const sx = Math.sin((d * Math.PI) / 180) * sign;
     const sy = Math.cos((d * Math.PI) / 180);
@@ -86,30 +87,36 @@ function ZoneOverlay({ fineZ }) {
   );
 }
 
-function ZoneGrid({ zones }) {
-  return (
-    <div style={{ marginTop: 16 }}>
-      {ZONE_ROWS.map((row, i) => (
-        <div key={i} style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: '8px 22px', marginTop: i ? 12 : 0 }}>
-          {row.map(([k, label]) => {
-            const z = zones[k];
-            return (
-              <div key={k} style={{ textAlign: 'center' }}>
-                <div style={{ fontSize: 24, fontWeight: 700, lineHeight: 1.1, color: '#fff' }}>
-                  {z ? ((z.m / z.a) * 100).toFixed(1) : '–'}
-                  {z && <span style={{ fontSize: 13, color: '#a1a1aa', marginLeft: 1 }}>%</span>}
+const ZONE_ROWS_COMPACT = [
+    [['ra', 'Restricted'], ['paint', 'Paint (non-RA)'], ['mid', 'Mid-range']],
+    [['arc', 'Arc 3'], ['lc', 'L Corner 3'], ['rc', 'R Corner 3']],
+  ];
+  
+  function ZoneGrid({ zones, compact }) {
+    const rows = compact ? ZONE_ROWS_COMPACT : ZONE_ROWS;
+    return (
+      <div style={{ marginTop: compact ? 4 : 16 }}>
+        {rows.map((row, i) => (
+          <div key={i} style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: compact ? '4px 14px' : '8px 22px', marginTop: i ? (compact ? 8 : 12) : 0 }}>
+            {row.map(([k, label]) => {
+              const z = zones[k];
+              return (
+                <div key={k} style={{ textAlign: 'center' }}>
+                  <div style={{ fontSize: compact ? 17 : 24, fontWeight: 700, lineHeight: 1.1, color: '#fff' }}>
+                    {z ? ((z.m / z.a) * 100).toFixed(1) : '–'}
+                    {z && <span style={{ fontSize: compact ? 10 : 13, color: '#a1a1aa', marginLeft: 1 }}>%</span>}
+                  </div>
+                  <div style={{ fontSize: compact ? 9 : 10, color: MUTED, fontWeight: 600, letterSpacing: '0.04em', textTransform: 'uppercase', whiteSpace: 'nowrap', marginTop: 2 }}>
+                    {label} · {z ? `${z.m}-${z.a}` : '0-0'}
+                  </div>
                 </div>
-                <div style={{ fontSize: 10, color: MUTED, fontWeight: 600, letterSpacing: '0.04em', textTransform: 'uppercase', whiteSpace: 'nowrap', marginTop: 2 }}>
-                  {label} · {z ? `${z.m}-${z.a}` : '0-0'}
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      ))}
-    </div>
-  );
-}
+              );
+            })}
+          </div>
+        ))}
+      </div>
+    );
+  }
 
 function ZoneSwitch({ on, onToggle }) {
   return (
@@ -386,7 +393,7 @@ function ShotLayer({ shown, fouls, active, onPick, k = 1 }) {
   );
 }
 
-function ShotFull({ shown, fouls, legend, onClose }) {
+function ShotFull({ shown, fouls, legend, onClose, zones, fineZ, coarseZ }) {
   const svgRef = useRef(null);
   const ptrs = useRef(new Map());
   const pinch = useRef(0);
@@ -394,11 +401,11 @@ function ShotFull({ shown, fouls, legend, onClose }) {
   const moved = useRef(false);
   const boxRef = useRef(null);
   const [size, setSize] = useState({ w: 360, h: 600 });
-  const [view, setView] = useState({ cx: CW / 2, cy: CH / 2, w: CW });
+  const [view, setView] = useState({ cx: CW / 2, cy: CH / 2, w: VW });
   const [active, setActive] = useState(null);
   // viewBox follows the screen's aspect ratio, so the court runs edge to edge with no letterboxing
   const h = (view.w * size.h) / size.w;
-  const k = Math.sqrt(view.w / CW);
+  const k = Math.sqrt(view.w / VW);
 
   useEffect(() => {
     const el = boxRef.current;
@@ -411,7 +418,7 @@ function ShotFull({ shown, fouls, legend, onClose }) {
   }, []);
 
   const perPx = () => view.w / size.w;
-  const zoom = (f) => setView((v) => ({ ...v, w: Math.min(CW * 1.3, Math.max(CW / 8, v.w / f)) }));
+  const zoom = (f) => setView((v) => ({ ...v, w: Math.min(VW * 1.3, Math.max(CW / 8, v.w / f)) }));
 
   useEffect(() => {
     const el = svgRef.current;
@@ -455,7 +462,7 @@ function ShotFull({ shown, fouls, legend, onClose }) {
       <div className="flex items-center justify-between px-3 py-2 border-b border-white/5">
         <div style={{ ...heading, fontSize: 20, fontWeight: 700 }}>Shot chart</div>
         <div className="flex items-center gap-4">
-          <button onClick={() => setView({ cx: CW / 2, cy: CH / 2, w: CW })} style={{ background: 'none', border: 'none', color: '#2563eb', fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>Reset</button>
+          <button onClick={() => setView({ cx: CW / 2, cy: CH / 2, w: VW })} style={{ background: 'none', border: 'none', color: '#2563eb', fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>Reset</button>
           <button onClick={onClose} aria-label="Close" style={{ background: 'none', border: 'none', color: MUTED, cursor: 'pointer' }}><X size={22} /></button>
         </div>
       </div>
@@ -469,11 +476,13 @@ function ShotFull({ shown, fouls, legend, onClose }) {
         >
           <CourtLines />
           <ShotLayer shown={shown} fouls={fouls} active={active} k={k} onPick={(s, e) => { e.stopPropagation(); if (!moved.current) setActive(s); }} />
+          {zones && <ZoneOverlay fineZ={fineZ} k={k} />}
         </svg>
       </div>
       <div style={{ minHeight: 92, padding: '8px 16px 0', fontSize: 11, lineHeight: 1.45 }}>
         {active ? <TipBody a={active} /> : <div style={{ color: MUTED, textAlign: 'center', paddingTop: 8 }}>Tap a shot for details</div>}
       </div>
+      {zones && <div style={{ padding: '0 12px' }}><ZoneGrid zones={coarseZ} compact /></div>}
       <div style={{ textAlign: 'center', padding: '6px 8px 8px' }}>
         <div style={{ fontSize: 12, color: '#a1a1aa', fontWeight: 600, whiteSpace: 'nowrap' }}>{legend}</div>
         <div style={{ fontSize: 11, color: MUTED, fontWeight: 600, marginTop: 4, whiteSpace: 'nowrap' }}>
@@ -655,7 +664,7 @@ export default function ShotChart({ gameDetails, side, onHaptic, logo, abbr, opp
         </div>
       </div>
 
-      {full && <ShotFull shown={shown} fouls={foulsShown} legend={legend} onClose={() => { haptic('light'); setFull(false); }} />}
+      {full && <ShotFull shown={shown} fouls={foulsShown} legend={legend} zones={zones} fineZ={fineZ} coarseZ={coarseZ} onClose={() => { haptic('light'); setFull(false); }} />}
     </div>
   );
 }
