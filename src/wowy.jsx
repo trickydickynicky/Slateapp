@@ -289,7 +289,7 @@ export default function Wowy({
           ? cols.map((c) => (c === "min" || onOff[c] == null ? null : { t: fmtDelta(c, onOff[c]), k: kindOf(c, onOff[c]) }))
           : null,
       });
-      await shareImage(blob, `slate-${teamAbbr}-wowy.png`, `${teamAbbr} WOWY`);
+      await shareImage(blob, `slate-${teamAbbr}-wowy.png`);
     } catch (e) { /* the button just re-enables */ }
     setSharing(false);
   };

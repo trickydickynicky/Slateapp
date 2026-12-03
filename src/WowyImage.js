@@ -1,6 +1,7 @@
 /* Draws the WOWY table (with player headshots) to a PNG. Share it with shareImage from ./lineupImage. */
 
-const W = 800;
+const W_NARROW = 560;   // 4-5 stat columns: tall, phone-friendly image
+const W_WIDE = 760;     // Exp tab (10 columns) needs the extra width
 const PAD = 24;
 const FONT = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
 const HEAD = 'Rajdhani, system-ui, sans-serif';
@@ -37,10 +38,21 @@ function fit(ctx, text, maxW) {
   return `${t}…`;
 }
 
+function wrap(ctx, text, maxW) {
+  const out = [];
+  let cur = '';
+  for (const w of text.split(' ')) {
+    const t = cur ? `${cur} ${w}` : w;
+    if (!cur || ctx.measureText(t).width <= maxW) cur = t;
+    else { out.push(cur); cur = w; }
+  }
+  if (cur) out.push(cur);
+  return out;
+}
+
 const initials = name => String(name || '?').slice(0, 2).toUpperCase();
 
 function drawAvatar(ctx, cx, cy, r, { img, name, on, color }) {
-  // background + initials fallback
   ctx.save();
   ctx.beginPath();
   ctx.arc(cx, cy, r, 0, Math.PI * 2);
@@ -66,7 +78,6 @@ function drawAvatar(ctx, cx, cy, r, { img, name, on, color }) {
   }
   ctx.restore();
 
-  // ring
   ctx.beginPath();
   ctx.arc(cx, cy, r + 1, 0, Math.PI * 2);
   ctx.lineWidth = 2;
@@ -90,24 +101,39 @@ function drawAvatar(ctx, cx, cy, r, { img, name, on, color }) {
  *         cell: t = value text, d = delta text ('' for none), k = 'good' | 'bad' | 'flat'
  * onOff:  null | [{ t, k } | null, ...]           (one entry per column)
  * teamColor: hex used for the "on" ring
- * note:   extra footer line (e.g. garbage time excluded) or ''
+ * note:   extra footer line or ''
  */
 export async function renderWowyImage({ title, subtitle, countText, cols, sub, rows, onOff, teamColor = '#2563eb', note = '' }) {
   try { await document.fonts?.ready; } catch (e) { /* fonts are optional */ }
 
+  const wide = cols.length > 5;
+  const W = wide ? W_WIDE : W_NARROW;
   const n = rows[0]?.players.length || 1;
-  const AV = n <= 2 ? 48 : n === 3 ? 40 : n === 4 ? 34 : 30;
+  const AV = n <= 2 ? 56 : n === 3 ? 46 : n === 4 ? 38 : 32;
   const GAP = 10;
-  const LW = n * (AV + GAP) + 8;                        // lineup column width
-  const statW = Math.min(84, (W - PAD * 2 - LW) / cols.length);
-  const ROW_H = AV + 36 + (sub ? 16 : 0);
-  const OFF_H = 50;
-  const HEAD_H = 150;
+  const LW = n * (AV + GAP) + 8;                         // lineup column width
+  const statW = Math.min(90, (W - PAD * 2 - LW) / cols.length);
+
+  const blockH = AV + 30 + (sub ? 18 : 0);               // avatar + name (+ 3P% line)
+  const baseRow = blockH + 22;
+  const OFF_H = 56;
+  const HEAD_H = 180;
+
+  const m = document.createElement('canvas').getContext('2d');
+  m.font = `500 11px ${FONT}`;
   const notes = ['Small numbers compare each row to the team\u2019s overall mark. Green is better, red is worse.',
     'OFF / DEF / NET are points scored / allowed / net per 100 possessions. Possessions estimated from ESPN play-by-play.'];
   if (note) notes.unshift(note);
-  const FOOT_H = 28 + notes.length * 18;
-  const H = HEAD_H + rows.length * ROW_H + (onOff ? OFF_H : 0) + FOOT_H;
+  const noteLines = notes.flatMap(t => wrap(m, t, W - PAD * 2));
+  const FOOT_H = 30 + noteLines.length * 17;
+
+  // taller than wide: stretch rows (up to a limit) toward a phone-friendly ratio, footer pinned to the bottom
+  const minH = W * (wide ? 1.05 : 1.4);
+  const baseH = HEAD_H + rows.length * baseRow + (onOff ? OFF_H : 0) + FOOT_H;
+  const extra = Math.max(0, minH - baseH);
+  const rowH = baseRow + Math.min(extra / Math.max(rows.length, 1), baseRow * 0.8);
+  const contentH = HEAD_H + rows.length * rowH + (onOff ? OFF_H : 0) + FOOT_H;
+  const H = Math.round(Math.max(contentH, minH));
 
   // load everything up front so the draw below is synchronous
   const [logo, ...heads] = await Promise.all([
@@ -141,60 +167,58 @@ export async function renderWowyImage({ title, subtitle, countText, cols, sub, r
 
   // title block
   ctx.fillStyle = '#fff';
-  ctx.font = `800 30px ${HEAD}`;
-  ctx.fillText(title, PAD, 86);
+  ctx.font = `800 34px ${HEAD}`;
+  ctx.fillText(title, PAD, 92);
   ctx.fillStyle = '#d4d4d8';
-  ctx.font = `600 13px ${FONT}`;
-  ctx.fillText(fit(ctx, subtitle, W - PAD * 2), PAD, 108);
+  ctx.font = `600 14px ${FONT}`;
+  ctx.fillText(fit(ctx, subtitle, W - PAD * 2), PAD, 118);
   ctx.fillStyle = '#71717a';
-  ctx.font = `500 12px ${FONT}`;
-  ctx.fillText(countText, PAD, 126);
+  ctx.font = `500 13px ${FONT}`;
+  ctx.fillText(countText, PAD, 138);
 
   // column headers
-  ctx.font = `600 10px ${FONT}`;
+  ctx.font = `600 ${statW < 56 ? 9 : wide ? 10 : 11}px ${FONT}`;
   ctx.fillStyle = '#71717a';
   ctx.fillText('LINEUP', PAD, HEAD_H - 6);
   ctx.textAlign = 'center';
-  cols.forEach((l, k) => ctx.fillText(l, PAD + LW + k * statW + statW / 2, HEAD_H - 6));
+  cols.forEach((l, k) => ctx.fillText(fit(ctx, l, statW - 2), PAD + LW + k * statW + statW / 2, HEAD_H - 6));
   ctx.textAlign = 'left';
 
   // rows
   let hi = 0;
   rows.forEach((r, i) => {
-    const y = HEAD_H + i * ROW_H;
+    const y = HEAD_H + i * rowH;
     ctx.fillStyle = '#27272a';
     ctx.fillRect(PAD, y, W - PAD * 2, 1);
 
-    // avatars + names
-    const avY = y + 10 + AV / 2;
+    const top = y + (rowH - blockH) / 2;
+    const avY = top + AV / 2;
     r.players.forEach((p, k) => {
       const cx = PAD + 4 + k * (AV + GAP) + AV / 2;
       drawAvatar(ctx, cx, avY, AV / 2, { img: heads[hi++], name: p.name, on: p.on, color: teamColor });
       ctx.fillStyle = '#a1a1aa';
-      ctx.font = `500 ${n > 3 ? 9 : 10.5}px ${FONT}`;
+      ctx.font = `500 ${n > 3 ? 10 : 12}px ${FONT}`;
       ctx.textAlign = 'center';
-      ctx.fillText(fit(ctx, p.name, AV + GAP - 2), cx, avY + AV / 2 + 15);
+      ctx.fillText(fit(ctx, p.name, AV + GAP - 2), cx, avY + AV / 2 + 17);
       ctx.textAlign = 'left';
     });
 
-    // stat cells
-    const mid = y + 10 + AV / 2;
     ctx.textAlign = 'center';
     r.cells.forEach((c, k) => {
       const cx = PAD + LW + k * statW + statW / 2;
       ctx.fillStyle = '#f4f4f5';
-      ctx.font = `700 15px ${FONT}`;
-      ctx.fillText(c.t, cx, mid + (c.d ? -1 : 5));
+      ctx.font = `700 ${statW < 56 ? 15 : 18}px ${FONT}`;
+      ctx.fillText(c.t, cx, avY + (c.d ? -1 : 6));
       if (c.d) {
         ctx.fillStyle = KIND[c.k] || KIND.flat;
-        ctx.font = `600 11px ${FONT}`;
-        ctx.fillText(c.d, cx, mid + 15);
+        ctx.font = `600 ${statW < 56 ? 11 : 12}px ${FONT}`;
+        ctx.fillText(c.d, cx, avY + 16);
       }
     });
     if (sub && r.subText != null) {
-      const sy = y + 10 + AV + 12;
+      const sy = avY + AV / 2 + 17;
       ctx.fillStyle = '#71717a';
-      ctx.font = `500 11px ${FONT}`;
+      ctx.font = `500 12px ${FONT}`;
       ctx.fillText(`${sub}:`, PAD + LW + statW / 2, sy);
       ctx.fillStyle = '#a1a1aa';
       ctx.fillText(r.subText, PAD + LW + statW + statW / 2, sy);
@@ -202,32 +226,32 @@ export async function renderWowyImage({ title, subtitle, countText, cols, sub, r
     ctx.textAlign = 'left';
   });
 
-  let y = HEAD_H + rows.length * ROW_H;
+  let y = HEAD_H + rows.length * rowH;
 
   // ON - OFF
   if (onOff) {
     ctx.fillStyle = '#52525b';
     ctx.fillRect(PAD, y, W - PAD * 2, 1);
     ctx.fillStyle = '#a1a1aa';
-    ctx.font = `800 14px ${FONT}`;
+    ctx.font = `800 15px ${FONT}`;
     ctx.fillText('ON - OFF', PAD, y + OFF_H / 2 + 5);
     ctx.textAlign = 'center';
     onOff.forEach((c, k) => {
       if (!c) return;
       ctx.fillStyle = KIND[c.k] || KIND.flat;
-      ctx.font = `800 15px ${FONT}`;
-      ctx.fillText(c.t, PAD + LW + k * statW + statW / 2, y + OFF_H / 2 + 5);
+      ctx.font = `800 17px ${FONT}`;
+      ctx.fillText(c.t, PAD + LW + k * statW + statW / 2, y + OFF_H / 2 + 6);
     });
     ctx.textAlign = 'left';
-    y += OFF_H;
   }
 
-  // footer
+  // footer (pinned to the bottom)
+  const fy = H - FOOT_H;
   ctx.fillStyle = '#27272a';
-  ctx.fillRect(PAD, y, W - PAD * 2, 1);
+  ctx.fillRect(PAD, fy, W - PAD * 2, 1);
   ctx.fillStyle = '#71717a';
   ctx.font = `500 11px ${FONT}`;
-  notes.forEach((t, i) => ctx.fillText(t, PAD, y + 24 + i * 18));
+  noteLines.forEach((t, i) => ctx.fillText(t, PAD, fy + 24 + i * 17));
 
   return new Promise((res, rej) => canvas.toBlob(b => (b ? res(b) : rej(new Error('Could not create image'))), 'image/png'));
 }
