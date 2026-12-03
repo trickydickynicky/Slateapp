@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import Wowy from './Wowy';
+import Wowy from './wowy';
 import { getGameWowy, headshotUrl, ringColor } from './wowydata';
 
 const DROP_GARBAGE = true;      // set false to include garbage-time segments
