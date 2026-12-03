@@ -70,7 +70,7 @@ export default function SplashIntro({ onDone, logoSrc = '/slate-logo.png' }) {
       ended = true;
       timers.forEach(clearTimeout);
       flushSync(() => setGone(true));
-      html.classList.remove(ROOT_CLASS);
+      html.classList.remove(ROOT_CLASS, 'splash-go');
       anims.forEach((a) => { try { a.cancel(); } catch (e) { /* noop */ } });
       if (onDoneRef.current) onDoneRef.current();
     };
@@ -85,6 +85,7 @@ export default function SplashIntro({ onDone, logoSrc = '/slate-logo.png' }) {
     const fadeOutOverlay = (k) => {
       // Used by the fallback and reduced-motion paths: no move, just fade the overlay and reveal the app
       const ms = (reduced ? 300 : 400) * k;
+      later(() => html.classList.add('splash-go'), 0);
       run(root, [{ opacity: 1 }, { opacity: 0 }], { duration: ms, easing: 'ease-out', fill: 'forwards' });
       contents().forEach((el) => run(el, [{ opacity: 0 }, { opacity: 1 }], { duration: ms, fill: 'forwards' }));
       const t = document.querySelector('[data-splash-target="logo"]');
@@ -126,6 +127,7 @@ export default function SplashIntro({ onDone, logoSrc = '/slate-logo.png' }) {
         { opacity: 1, transform: 'none' },
       ], { duration: 500 * k, delay: 250 * k, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'forwards' }));
 
+      later(() => html.classList.add('splash-go'), 150 * k);
       later(finish, 680 * k);
     };
 
