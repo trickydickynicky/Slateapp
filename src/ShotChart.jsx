@@ -72,17 +72,17 @@ function ZoneOverlay({ fineZ, k = 1 }) {
     <g style={{ pointerEvents: 'none' }}>
       <circle cx={HX} cy={HY} r="40" fill="none" {...dash} />
       {lines.map((l, i) => <line key={i} {...l} {...dash} />)}
-      {Object.entries(ZONE_POS).map(([k, [x, y]]) => {
-        const z = fineZ[k];
-        if (!z) return null;
-        const corner = k === 'cl' || k === 'cr';
-        return (
-          <g key={k} textAnchor="middle">
-            <text x={x} y={y - 1} style={{ ...halo, fontSize: corner ? 11 : 14, fontWeight: 700 }}>{((z.m / z.a) * 100).toFixed(1)}%</text>
-            <text x={x} y={y + (corner ? 11 : 13)} style={{ ...halo, fill: '#a1a1aa', fontSize: corner ? 9.5 : 11, fontWeight: 600 }}>{z.m}-{z.a}</text>
-          </g>
-        );
-      })}
+      {Object.entries(ZONE_POS).map(([key, [x, y]]) => {
+  const z = fineZ[key];
+  if (!z) return null;
+  const corner = key === 'cl' || key === 'cr';
+  return (
+    <g key={key} transform={`translate(${x} ${y}) scale(${k})`} textAnchor="middle">
+      <text x={0} y={-1} style={{ ...halo, fontSize: corner ? 11 : 14, fontWeight: 700 }}>{((z.m / z.a) * 100).toFixed(1)}%</text>
+      <text x={0} y={corner ? 11 : 13} style={{ ...halo, fill: '#a1a1aa', fontSize: corner ? 9.5 : 11, fontWeight: 600 }}>{z.m}-{z.a}</text>
+    </g>
+  );
+})}
     </g>
   );
 }
@@ -118,7 +118,72 @@ const ZONE_ROWS_COMPACT = [
     );
   }
 
-function ZoneSwitch({ on, onToggle }) {
+  const ZONE_TABLE_ROWS = [
+    ['ra', 'Restricted'], ['paint', 'Paint (non-RA)'], ['mid', 'Mid-range'],
+    ['arc', 'Arc 3'], ['lc', 'L Corner 3'], ['rc', 'R Corner 3'],
+  ];
+  
+  function ZoneTable({ zones, total, compact, open = true, animate = false }) {
+    const fs = compact ? 11 : 13;
+    const pad = compact ? '3px 0' : '6px 0';
+    const cols = compact ? '1fr 46px 52px 42px' : '1fr 60px 66px 52px';
+    const pct = (m, a) => (a ? `${((m / a) * 100).toFixed(1)}%` : '–');
+    const share = (a) => (total.fga ? `${Math.round((a / total.fga) * 100)}%` : '–');
+  
+    const body = ZONE_TABLE_ROWS.map(([k, label]) => {
+      const z = zones[k] || { m: 0, a: 0 };
+      return { label, fg: `${z.m}-${z.a}`, pct: pct(z.m, z.a), share: share(z.a) };
+    });
+    const foot = [
+      { label: 'Total', fg: `${total.fgm}-${total.fga}`, pct: pct(total.fgm, total.fga), share: total.fga ? '100%' : '–' },
+      { label: '3PT', fg: `${total.tpm}-${total.tpa}`, pct: pct(total.tpm, total.tpa), share: share(total.tpa) },
+      { label: 'eFG', fg: '', pct: total.fga ? `${total.efg.toFixed(1)}%` : '–', share: '' },
+    ];
+  
+    const head = { fontSize: compact ? 9 : 10, color: MUTED, fontWeight: 600, letterSpacing: '0.06em', textTransform: 'uppercase' };
+    const right = { textAlign: 'right' };
+    const line = (r, top) => (
+      <div
+        key={r.label}
+        style={{
+          display: 'grid', gridTemplateColumns: cols, alignItems: 'center', padding: pad,
+          borderTop: `1px solid ${top || '#171717'}`, fontSize: fs, fontVariantNumeric: 'tabular-nums',
+        }}
+      >
+        <span style={{ color: '#d4d4d8', fontWeight: 600 }}>{r.label}</span>
+        <span style={{ ...right, color: '#e4e4e7' }}>{r.fg}</span>
+        <span style={{ ...right, color: '#fff', fontWeight: 700 }}>{r.pct}</span>
+        <span style={{ ...right, color: MUTED }}>{r.share}</span>
+      </div>
+    );
+  
+    return (
+      <div style={{ marginTop: compact ? 4 : 16 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: cols, paddingBottom: 4, ...head }}>
+          <span>Zone</span>
+          <span style={right}>FG</span>
+          <span style={right}>FG%</span>
+          <span style={right}>Share</span>
+        </div>
+        <div
+  style={{
+    display: 'grid',
+    gridTemplateRows: open ? '1fr' : '0fr',
+    opacity: open ? 1 : 0,
+    transform: open ? 'translateY(0)' : 'translateY(-8px)',
+    transition: animate ? 'grid-template-rows 0.3s ease, opacity 0.3s ease, transform 0.3s ease' : 'none',
+  }}
+>
+  <div style={{ overflow: 'hidden', minHeight: 0 }}>
+    {body.map((r) => line(r))}
+  </div>
+</div>
+        {foot.map((r, i) => line(r, i === 0 ? '#3f3f46' : undefined))}
+      </div>
+    );
+  }
+  
+  function ZoneSwitch({ on, onToggle }) {
   return (
     <button
       type="button" role="switch" aria-checked={on} onClick={onToggle}
@@ -393,7 +458,7 @@ function ShotLayer({ shown, fouls, active, onPick, k = 1 }) {
   );
 }
 
-function ShotFull({ shown, fouls, legend, onClose, zones, fineZ, coarseZ }) {
+function ShotFull({ shown, fouls, legend, onClose, zones, fineZ, coarseZ, totals }) {
   const svgRef = useRef(null);
   const ptrs = useRef(new Map());
   const pinch = useRef(0);
@@ -482,9 +547,9 @@ function ShotFull({ shown, fouls, legend, onClose, zones, fineZ, coarseZ }) {
       <div style={{ minHeight: 92, padding: '8px 16px 0', fontSize: 11, lineHeight: 1.45 }}>
         {active ? <TipBody a={active} /> : <div style={{ color: MUTED, textAlign: 'center', paddingTop: 8 }}>Tap a shot for details</div>}
       </div>
-      {zones && <div style={{ padding: '0 12px' }}><ZoneGrid zones={coarseZ} compact /></div>}
+      {zones && <div style={{ padding: '4px 16px 0' }}><ZoneTable zones={coarseZ} total={totals} compact /></div>}
       <div style={{ textAlign: 'center', padding: '6px 8px 8px' }}>
-        <div style={{ fontSize: 12, color: '#a1a1aa', fontWeight: 600, whiteSpace: 'nowrap' }}>{legend}</div>
+      {!zones && <div style={{ fontSize: 12, color: '#a1a1aa', fontWeight: 600, whiteSpace: 'nowrap' }}>{legend}</div>}
         <div style={{ fontSize: 11, color: MUTED, fontWeight: 600, marginTop: 4, whiteSpace: 'nowrap' }}>
           Pinch or scroll to zoom · Drag to pan
         </div>
@@ -546,6 +611,7 @@ export default function ShotChart({ gameDetails, side, onHaptic, logo, abbr, opp
   const efg = fga ? ((fgm + 0.5 * tpm) / fga) * 100 : 0;
   const legend = `${fgm}-${fga} FG · ${tpm}-${tpa} 3PT · ${fga ? `${efg.toFixed(1)}%` : '–'} eFG`;
 
+  const totals = { fgm, fga, tpm, tpa, efg };
   const fineZ = {};
   const coarseZ = {};
   shown.forEach((s) => {
@@ -607,12 +673,8 @@ export default function ShotChart({ gameDetails, side, onHaptic, logo, abbr, opp
             <ZoneSwitch on={zones} onToggle={() => { haptic('light'); setZones((z) => !z); setActive(null); }} />
           )}
         </div>
-        <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: '4px 14px', marginTop: 6, fontSize: 11, color: MUTED, fontWeight: 600 }}>
-          <span>{fgm}-{fga} FG</span>
-          <span>{tpm}-{tpa} 3PT</span>
-          <span>{fga ? `${efg.toFixed(1)}%` : '–'} eFG</span>
-        </div>
-        {fga > 0 && <ZoneGrid zones={coarseZ} />}
+       
+        {fga > 0 && <ZoneTable zones={coarseZ} total={totals} open={zones} animate={!snap} />}
     </>
   );
 
@@ -664,7 +726,7 @@ export default function ShotChart({ gameDetails, side, onHaptic, logo, abbr, opp
         </div>
       </div>
 
-      {full && <ShotFull shown={shown} fouls={foulsShown} legend={legend} zones={zones} fineZ={fineZ} coarseZ={coarseZ} onClose={() => { haptic('light'); setFull(false); }} />}
+      {full && <ShotFull shown={shown} fouls={foulsShown} legend={legend} zones={zones} fineZ={fineZ} coarseZ={coarseZ} totals={totals} onClose={() => { haptic('light'); setFull(false); }} />}
     </div>
   );
 }
