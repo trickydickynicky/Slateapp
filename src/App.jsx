@@ -3391,7 +3391,7 @@ className="bg-black rounded-2xl px-6 pt-4 pb-1 mb-2 select-none cursor-grab acti
   </div>
 )}
 
-<div data-no-swipe style={{ touchAction: 'none' }}>
+<div data-no-swipe>
 <Momentum
   action={!selectedGame.isPreGame ? (
     <button
