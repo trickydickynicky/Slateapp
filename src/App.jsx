@@ -36,6 +36,36 @@ const fmtAmerican = (v) => {
 };
 const fmtLine = (n) => (n === 0 ? 'PK' : n > 0 ? `+${n}` : `${n}`);
 
+// Fallback only: used when ESPN lists no channel for a game. Primary local outlet per team, 2026-27.
+// Teams not listed (ATL, IND, LAL, MEM, MIL, MIN, SA) stay blank until ESPN supplies one.
+const LOCAL_TV = {
+  BKN: 'YES Network', BOS: 'NBC Sports Boston', CHA: 'WAXN-TV', CHI: 'Chicago Sports Network',
+  CLE: 'WOIO', DAL: 'MavsTV', DEN: 'Altitude Sports', DET: 'WMYD', GS: 'NBC Sports Bay Area',
+  HOU: 'Space City Home Network', LAC: 'ClipperVision', MIA: 'WPLG', NO: 'Gulf Coast Sports',
+  NY: 'MSG Network', OKC: 'Thunder Gameday Network', ORL: 'WRDQ', PHI: 'NBC Sports Philadelphia',
+  PHX: "Arizona's Family Sports", POR: 'Rip City TV Network', SAC: 'NBC Sports California',
+  TOR: 'Sportsnet', UTAH: 'KJZZ-TV', WSH: 'Monumental Sports Network',
+};
+
+const NATIONAL_TV = /^(espn2?|abc|nbc|nbcsn|peacock|prime video|amazon.*|nba tv|tnt|tbs)$/i;
+
+// Every channel ESPN lists for a game, from any field it uses
+const broadcastNames = (competition) => {
+  const out = [];
+  const add = (n) => { if (n && !out.includes(n)) out.push(n); };
+  (competition?.broadcasts || []).forEach((b) => {
+    (b.names || []).forEach(add);
+    add(b.media?.shortName);
+  });
+  (competition?.geoBroadcasts || []).forEach((b) => add(b.media?.shortName));
+  if (!out.some((n) => NATIONAL_TV.test(n))) {
+    // Not a national game: add each team's local outlet after ESPN's own list (away, then home)
+    const side = (ha) => competition?.competitors?.find((c) => c.homeAway === ha)?.team?.abbreviation;
+    [side('away'), side('home')].forEach((abbr) => add(LOCAL_TV[abbr]));
+  }
+  return out;
+};
+
 const OddsCell = ({ line, price, dim }) => (
   <div className="text-center whitespace-nowrap leading-tight">
     <div className={`text-base font-semibold ${dim ? 'text-gray-500' : 'text-white'}`}>
@@ -439,8 +469,9 @@ useEffect(() => {
 // Lightweight preview of the neighboring game while you drag
 const renderGamePreview = (g) => (
   <div>
-    <div className="bg-black rounded-2xl px-6 pt-4 pb-1 mb-2">
-      <div className="flex items-start justify-between">
+     <div className="bg-black rounded-2xl px-1 pt-3 pb-3 mb-2">
+      {renderScoreBug(g, false)}
+      <div className="hidden">
         <div className="flex flex-col items-center flex-1">
           <img src={g.awayLogo} alt={g.awayTeam} className="w-10 h-10 mb-1" />
           <span className="text-base font-bold whitespace-nowrap" style={{ fontFamily: 'Rajdhani, sans-serif' }}>{teamCities[g.awayTeam] || g.awayTeam}</span>
@@ -1206,7 +1237,7 @@ useEffect(() => {
         
 // ADD THIS DEBUG LOG
 console.log('Event data for game:', event);
-console.log('Broadcasts:', competition.broadcasts);
+console.log('Broadcasts:', competition.broadcasts, 'geo:', competition.geoBroadcasts);
         
         return {
           id: event.id,
@@ -1226,7 +1257,7 @@ console.log('Broadcasts:', competition.broadcasts);
           homeLogo: homeTeam.team.logo,
           awayLogo: awayTeam.team.logo,
           broadcast: (() => {
-            const broadcasts = competition.broadcasts || [];
+            const broadcasts = [{ names: broadcastNames(competition) }];
             for (const broadcast of broadcasts) {
               const names = broadcast.names || [];
               // Find first channel that isn't NBA League Pass
@@ -1238,7 +1269,7 @@ console.log('Broadcasts:', competition.broadcasts);
             }
             return broadcasts.some(b => (b.names || []).includes('NBA League Pass')) ? 'NBA League Pass' : null;
           })(),
-          allBroadcasts: competition.broadcasts?.flatMap(b => b.names || []).filter(name => name) || []
+          allBroadcasts: broadcastNames(competition)
         };
       });
       
@@ -2363,7 +2394,7 @@ console.log('🏀 FULL DATA:', data);
             const completed = !!comp.status?.type?.completed;
             const myScore = scoreOf(me);
             const oppScore = scoreOf(opp);
-            const names = (comp.broadcasts || []).flatMap(b => b.names || []).filter(Boolean);
+const names = broadcastNames(comp);
             const channel = names.find(n => n !== 'NBA League Pass') || names[0] || null;
             return {
               id: event.id,
@@ -2635,6 +2666,121 @@ console.log('🏀 FULL DATA:', data);
     } else {
       handleTeamClick(teamAbbr, logo);
     }
+  };
+
+  const chanCodes = (g) => {
+    const codes = [...new Set((g.allBroadcasts || []).map((ch) => abbreviateChannel(ch)).filter(Boolean))];
+    const shown = codes.filter((c) => c !== 'NBALP');
+    return shown.length > 0 ? shown : codes;
+  };
+
+  // Channels, two per line so the center column stays narrow (max 4)
+  const chanGrid = (g) => {
+    const list = chanCodes(g).slice(0, 4);
+    if (list.length === 0) return null;
+    return (
+      <div className="grid grid-cols-2 gap-x-2 justify-items-center text-xs text-gray-500 mt-0.5">
+        {list.map((c) => <span key={c} className="last:odd:col-span-2">{c}</span>)}
+      </div>
+    );
+  };
+
+  // Score bug used by the game page and by the neighbor-game preview while swiping
+  const renderScoreBug = (g, interactive) => {
+    const gameKey = `${g.awayTeam}-${g.homeTeam}`;
+    const aS = parseInt(g.awayScore);
+    const hS = parseInt(g.homeScore);
+
+    // Pregame only: "7-4 away" / "9-3 home" under the overall record
+    const splitRec = (abbr, kind) => {
+      if (!g.isPreGame) return null;
+      const v = gameTeamRecords?.[abbr]?.[kind];
+      return v && v !== '-' ? `${v} ${kind}` : null;
+    };
+
+    const teamBlock = (abbr, logo, record, score, mine, theirs, rightSide, extra) => {
+      const logoEl = <img src={logo} alt={abbr} className="w-10 h-10 flex-shrink-0" />;
+      const text = (
+        <div className="flex flex-col items-center min-w-0">
+          {!g.isPreGame && (
+            <span className={`text-3xl font-bold leading-none ${mine > theirs ? 'text-white' : 'text-gray-500'}`}>{score}</span>
+          )}
+          <span className="text-sm font-bold whitespace-nowrap mt-1" style={{ fontFamily: 'Rajdhani, sans-serif' }}>{teamCities[abbr] || abbr}</span>
+          {record && <span className="text-xs text-gray-400">{record}</span>}
+          {extra && <span className="text-xs text-gray-600">{extra}</span>}
+        </div>
+      );
+      return (
+        <div
+          className={`flex-1 min-w-0 flex items-center gap-2 ${rightSide ? 'justify-end' : 'justify-start'} ${interactive ? 'cursor-pointer hover:opacity-80 transition-opacity' : ''}`}
+          onClick={interactive ? () => handleTeamClick(abbr, logo) : undefined}
+        >
+          {rightSide ? <>{text}{logoEl}</> : <>{logoEl}{text}</>}
+        </div>
+      );
+    };
+
+    // Final only: the line plus who covered. Live and pregame show no spread here.
+    let spreadEl = null;
+    if (g.isFinal) {
+const odds = bettingOdds[gameKey] || openingOdds[gameKey];
+      if (odds && odds.spread !== undefined && odds.spread !== null) {
+        const margin = (parseInt(g.homeScore) || 0) - (parseInt(g.awayScore) || 0); // home minus away
+        let covered;
+        if (odds.spread === 0) {
+          covered = margin > 0 ? g.homeTeam : g.awayTeam;
+        } else {
+          const favMargin = odds.favoriteTeam === g.homeTeam ? margin : -margin;
+          if (favMargin === odds.spread) covered = 'Push';
+          else covered = favMargin > odds.spread
+            ? odds.favoriteTeam
+            : (odds.favoriteTeam === g.homeTeam ? g.awayTeam : g.homeTeam);
+        }
+        spreadEl = (
+          <div className="mt-1.5 text-center leading-tight">
+            <div className="text-sm font-semibold text-orange-400 whitespace-nowrap">
+              {odds.spread === 0 ? "Pick'em" : `${odds.favoriteTeam} -${odds.spread}`}
+            </div>
+            <div className="text-xs text-gray-400 whitespace-nowrap">{covered === 'Push' ? 'Push' : `${covered} Covered`}</div>
+          </div>
+        );
+      }
+    }
+
+    const label = 'text-[11px] tracking-[0.3em] font-semibold uppercase pl-[0.3em]';
+
+    return (
+      <div className="flex items-center">
+        {teamBlock(g.awayTeam, g.awayLogo, g.awayRecord, g.awayScore, aS, hS, false, splitRec(g.awayTeam, 'away'))}
+        <div className="w-px h-14 bg-zinc-700 flex-shrink-0" />
+        <div className="flex flex-col items-center text-center px-3 flex-shrink-0">
+          {g.isLive && (
+            <>
+              <div className="flex items-center gap-1.5">
+                <div className="w-1.5 h-1.5 rounded-full bg-red-500 animate-pulse" />
+                <span className={`${label} text-red-500`}>Live</span>
+              </div>
+              <div className="text-xs text-gray-400 mt-0.5">
+                {g.clock === '0.0' || g.clock === '0:00'
+                  ? (g.period === 2 ? 'Half' : `End Q${g.period}`)
+                  : `Q${g.period} • ${g.clock}`}
+              </div>
+                          {chanGrid(g)}
+            </>
+          )}
+          {g.isPreGame && (
+            <>
+              <div className="text-gray-300 text-sm font-semibold">{formatGameTime(g.gameTime)}</div>
+              {chanGrid(g)}
+            </>
+          )}
+          {g.isFinal && <span className={`${label} text-gray-400`}>Final</span>}
+          {spreadEl}
+        </div>
+        <div className="w-px h-14 bg-zinc-700 flex-shrink-0" />
+        {teamBlock(g.homeTeam, g.homeLogo, g.homeRecord, g.homeScore, hS, aS, true, splitRec(g.homeTeam, 'home'))}
+      </div>
+    );
   };
 
   if (sport === 'MLB') return <MLBApp sport={sport} setSport={setSport} />;
@@ -3157,7 +3303,7 @@ if (odds && odds.spread !== undefined && odds.spread !== null) {
 )}
 <div style={{ flex: '0 0 100%', minWidth: 0 }}>
         <div
-className="bg-black rounded-2xl px-6 pt-4 pb-1 mb-2 select-none cursor-grab active:cursor-grabbing"
+className="bg-black rounded-2xl px-1 pt-3 pb-3 mb-2 select-none cursor-grab active:cursor-grabbing"
   style={{
     transform: `translateX(${scoreboardSwipeX}px)`,
     transition: isScoreboardSwiping ? 'none' : 'transform 0.2s cubic-bezier(0.25, 0.46, 0.45, 0.94)',
@@ -3165,7 +3311,8 @@ className="bg-black rounded-2xl px-6 pt-4 pb-1 mb-2 select-none cursor-grab acti
     userSelect: 'none',
   }}
 >
-<div className="flex items-start justify-between">
+{renderScoreBug(selectedGame, true)}
+<div className="hidden">
             {/* AWAY TEAM - LEFT SIDE */}
             <div 
               className="flex flex-col items-center flex-1 cursor-pointer hover:opacity-80 transition-opacity"
