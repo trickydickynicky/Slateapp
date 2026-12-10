@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Camera } from 'lucide-react';
 import { useSwipeBack } from './useSwipeBack';
 import BackButton from './BackButton';
-import { getGameWowy, ringColor } from './wowyData';
+import { getGameWowy, ringColor } from './wowydata';
 import { playerOnOff } from './wowy';
 
 /* ────────────────────────────────────────────────────────────────────────────
