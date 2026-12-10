@@ -62,6 +62,12 @@ export function buildTeamCells(stats, ranks) {
   const getDef = name => get(def, name) ?? get(off, name);
   const show = v => (v === undefined || v === null || v === '' ? '—' : v);
   const r = k => (Number.isFinite(ranks?.[k]) ? ranks[k] : null);
+  const ppgRaw = parseFloat(get(off, 'avgPoints'));
+  const oppgRaw = parseFloat(stats?.record?.oppg);
+  const hasDiff = Number.isFinite(ppgRaw) && Number.isFinite(oppgRaw);
+  const diff = hasDiff ? ppgRaw - oppgRaw : null;
+  const diffText = hasDiff ? `${diff > 0 ? '+' : ''}${diff.toFixed(1)}` : '—';
+  const diffColor = !hasDiff ? null : diff > 0 ? GREEN : diff < 0 ? RED : null;
   return {
     offense: [
       { l: 'PPG',  v: show(get(off, 'avgPoints')), rank: r('ppg') },
@@ -77,6 +83,7 @@ export function buildTeamCells(stats, ranks) {
       { l: 'DREB', v: show(getDef('avgDefensiveRebounds')), rank: r('dreb') },
       { l: 'BLK',  v: show(getDef('avgBlocks')), rank: r('blk') },
       { l: 'STL',  v: show(getDef('avgSteals')), rank: r('stl') },
+      { l: 'DIFF', v: diffText, rank: r('diff'), color: diffColor },
     ],
   };
 }
@@ -85,14 +92,15 @@ export function buildTeamCells(stats, ranks) {
 export function buildCompareRows(a, b) {
   const find = (s, n) => (s?.stats || []).find(c => c.name === n);
   const get = (cat, name) => num(cat?.stats?.find(x => x.name === name)?.displayValue);
-  const row = (label, v1, v2, inverse) => {
-    const total = v1 + v2;
+  const row = (label, v1, v2, inverse, signed) => {
+    const shift = signed ? Math.max(0, -Math.min(v1, v2)) + 1 : 0;
+    const a1 = v1 + shift, a2 = v2 + shift, total = a1 + a2;
     return {
-      label, v1, v2,
+      label, v1, v2, signed,
       better1: inverse ? v1 < v2 : v1 > v2,
       better2: inverse ? v2 < v1 : v2 > v1,
-      p1: total > 0 ? (v1 / total) * 100 : 50,
-      p2: total > 0 ? (v2 / total) * 100 : 50,
+      p1: total > 0 ? (a1 / total) * 100 : 50,
+      p2: total > 0 ? (a2 / total) * 100 : 50,
     };
   };
   const o1 = find(a, 'offensive'); const o2 = find(b, 'offensive');
@@ -111,6 +119,10 @@ export function buildCompareRows(a, b) {
       row('DREB', get(d1, 'avgDefensiveRebounds'), get(d2, 'avgDefensiveRebounds')),
       row('BLK', get(d1, 'avgBlocks'), get(d2, 'avgBlocks')),
       row('STL', get(d1, 'avgSteals'), get(d2, 'avgSteals')),
+      row('DIFF',
+        get(o1, 'avgPoints') - num(a?.record?.oppg),
+        get(o2, 'avgPoints') - num(b?.record?.oppg),
+        false, true),
     ],
   };
 }
@@ -149,7 +161,7 @@ function RankedStat({ cell, onRankClick }) {
   const has = Number.isFinite(cell.rank);
   return (
     <Stat
-      label={cell.l} value={cell.v} sub={has ? ordinal(cell.rank) : ''} subColor={has ? rankTone(cell.rank) : null}
+      label={cell.l} value={cell.v} valueColor={cell.color} sub={has ? ordinal(cell.rank) : ''} subColor={has ? rankTone(cell.rank) : null}
       onSubClick={has && onRankClick ? () => onRankClick(cell) : undefined}
     />
   );
@@ -225,9 +237,9 @@ function CompareSection({ title, rows, c1, c2 }) {
         {rows.map(r => (
           <div key={r.label}>
             <div className="flex items-baseline justify-between" style={{ marginBottom: 6 }}>
-              <span style={{ fontSize: 17, fontWeight: 800, color: r.better1 ? 'white' : '#6b7280', width: 56 }}>{r.v1.toFixed(1)}</span>
+              <span style={{ fontSize: 17, fontWeight: 800, color: r.better1 ? 'white' : '#6b7280', width: 56 }}>{r.signed && r.v1 > 0 ? '+' : ''}{r.v1.toFixed(1)}</span>
               <span style={{ fontSize: 11, color: MUTED, fontWeight: 700 }}>{r.label}</span>
-              <span style={{ fontSize: 17, fontWeight: 800, color: r.better2 ? 'white' : '#6b7280', width: 56, textAlign: 'right' }}>{r.v2.toFixed(1)}</span>
+              <span style={{ fontSize: 17, fontWeight: 800, color: r.better2 ? 'white' : '#6b7280', width: 56, textAlign: 'right' }}>{r.signed && r.v2 > 0 ? '+' : ''}{r.v2.toFixed(1)}</span>
             </div>
             <div className="flex" style={{ height: 6, borderRadius: 6, overflow: 'hidden', background: '#18181b' }}>
               <div style={{ width: `${r.p1}%`, background: c1 }} />

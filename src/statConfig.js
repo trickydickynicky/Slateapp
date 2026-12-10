@@ -33,6 +33,7 @@ export const TEAM_STATS = [
   { key: 'dreb',     label: 'DREB', long: 'Defensive rebounds', scope: 'teams', lowerIsBetter: false },
   { key: 'blk',      label: 'BLK',  long: 'Blocks',            scope: 'teams', lowerIsBetter: false },
   { key: 'stl',      label: 'STL',  long: 'Steals',            scope: 'teams', lowerIsBetter: false },
+  { key: 'diff',     label: 'DIFF', long: 'Point differential', scope: 'teams', decimals: 1, lowerIsBetter: false },
 ];
 
 export const getStat = (scope, key) =>

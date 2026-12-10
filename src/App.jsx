@@ -1307,10 +1307,15 @@ setSelectedGame(prev => {
 };
 
 const fetchLeagueRankings = async () => {
-  // Check cache first
+  // Check cache first (also refetch if the cached rankings predate the diff rank)
   const cacheTime = localStorage.getItem('leagueRankings_time');
   const now = Date.now();
-  if (cacheTime && (now - parseInt(cacheTime)) < 86400000) {
+  let cachedHasDiff = false;
+  try {
+    cachedHasDiff = Object.values(JSON.parse(localStorage.getItem('leagueRankings') || '{}'))
+      .some(r => Number.isFinite(r?.diff));
+  } catch (e) {}
+  if (cachedHasDiff && cacheTime && (now - parseInt(cacheTime)) < 86400000) {
     console.log('Using cached league rankings');
     return;
   }
@@ -1362,6 +1367,8 @@ const oppg = parseFloat(teamEntry?.stats?.find(s => s.name === 'avgPointsAgainst
           dreb: getStat(defense, 'avgDefensiveRebounds'),
           oppg,
         };
+        const _t = allTeamStats[abbr];
+        _t.diff = (_t.ppg != null && _t.oppg != null) ? _t.ppg - _t.oppg : null;
       } catch (err) {
         console.error(`Error fetching stats for ${abbr}:`, err);
       }
@@ -1382,6 +1389,7 @@ const oppg = parseFloat(teamEntry?.stats?.find(s => s.name === 'avgPointsAgainst
     stl: false,
     dreb: false,
     oppg: true,
+    diff: false,
   };
 
   Object.keys(statKeys).forEach(stat => {
