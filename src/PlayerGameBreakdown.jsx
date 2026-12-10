@@ -2,6 +2,8 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Camera } from 'lucide-react';
 import { useSwipeBack } from './useSwipeBack';
 import BackButton from './BackButton';
+import { getGameWowy } from './wowyData';
+import { playerOnOff } from './wowy';
 
 /* ────────────────────────────────────────────────────────────────────────────
    Constants
@@ -637,6 +639,72 @@ function QuarterBars({ periods, maxPeriod, byPeriod, color, tab }) {
   );
 }
 
+async function loadPlayerWowy(gameId, playerId) {
+  try {
+    if (gameId == null || playerId == null) return null;
+    const teams = await getGameWowy(gameId);
+    const pid = String(playerId);
+    const team = teams.find(t => t.players[pid]);
+    if (!team || !team.segs.length) return null;
+    const r = playerOnOff(team.segs, pid);
+    return r.on.min > 0 ? r : null;
+  } catch (e) {
+    return null;
+  }
+}
+
+const clock = mins => {
+  const t = Math.round(mins * 60);
+  return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`;
+};
+const f1 = v => (v == null ? '—' : v.toFixed(1));
+const sg1 = v => (v == null ? '—' : `${v > 0 ? '+' : ''}${v.toFixed(1)}`);
+
+function WowySection({ wowy }) {
+  const { on, off } = wowy;
+  const GRID = { display: 'grid', gridTemplateColumns: '64px repeat(4, minmax(0, 1fr))', alignItems: 'center', columnGap: 2 };
+  const diff = k => (on[k] != null && off[k] != null ? on[k] - off[k] : null);
+  const tone = (k, v) => (v == null || Math.abs(v) < 0.05 ? '#a1a1aa' : (k === 'def' ? v < 0 : v > 0) ? GREEN : RED);
+  const row = (label, d) => (
+    <div style={{ ...GRID, padding: '11px 0', borderTop: '1px solid #171717' }}>
+      <span style={{ fontSize: 13, fontWeight: 800, color: 'white' }}>{label}</span>
+      {['min', 'off', 'def', 'net'].map(k => (
+        <span key={k} style={{ textAlign: 'center', fontSize: 16, fontWeight: 800, color: k === 'min' ? '#a1a1aa' : 'white' }}>
+          {d.min > 0 ? (k === 'min' ? clock(d.min) : k === 'net' ? sg1(d.net) : f1(d[k])) : '—'}
+        </span>
+      ))}
+    </div>
+  );
+  return (
+    <div style={{ marginTop: 28 }}>
+      <div className="flex items-baseline justify-between" style={{ marginBottom: 10 }}>
+        <span style={{ ...heading, fontSize: 17, fontWeight: 800, color: 'white' }}>On / off</span>
+        <span style={{ fontSize: 11, color: MUTED, fontWeight: 600 }}>team rating per 100 poss</span>
+      </div>
+      <div style={{ ...GRID, marginBottom: 6 }}>
+        <span />
+        {['MIN', 'OFF', 'DEF', 'NET'].map(l => (
+          <span key={l} style={{ textAlign: 'center', fontSize: 8.5, fontWeight: 700, letterSpacing: '0.06em', color: MUTED }}>{l}</span>
+        ))}
+      </div>
+      {row('ON', on)}
+      {row('OFF', off)}
+      {on.min > 0 && off.min > 0 && (
+        <div style={{ ...GRID, padding: '11px 0', borderTop: '1px solid #3f3f46' }}>
+          <span style={{ fontSize: 12, fontWeight: 800, color: '#a1a1aa' }}>ON − OFF</span>
+          <span />
+          {['off', 'def', 'net'].map(k => {
+            const v = diff(k);
+            return (
+              <span key={k} style={{ textAlign: 'center', fontSize: 16, fontWeight: 800, color: tone(k, v) }}>{sg1(v)}</span>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function AssistBreakdown({ assists }) {
   if (!assists || assists.rows.length === 0) return null;
   return (
@@ -739,7 +807,7 @@ async function shareOrDownload(blob, filename) {
   setTimeout(() => URL.revokeObjectURL(url), 5000);
 }
 
-function ShareCard({ cardRef, color, teamAbbr, name, pos, headshot, myLogo, game, allStat, data, periods, seasonStats, img }) {
+function ShareCard({ cardRef, color, teamAbbr, name, pos, headshot, myLogo, game, allStat, data, periods, seasonStats, img, wowy }) {
   const showScore = (game?.isFinal || game?.isLive) && game?.awayScore != null && game?.homeScore != null;
   const a = num(game?.awayScore);
   const h = num(game?.homeScore);
@@ -811,7 +879,7 @@ function ShareCard({ cardRef, color, teamAbbr, name, pos, headshot, myLogo, game
       {data.hasPlays && (
         <>
           <QuarterBars periods={periods} maxPeriod={data.maxPeriod} byPeriod={data.byPeriod} color={color} tab="all" />
-          <AssistBreakdown assists={assists} />
+          {wowy ? <WowySection wowy={wowy} /> : <AssistBreakdown assists={assists} />}
         </>
       )}
 
@@ -851,6 +919,7 @@ export default function PlayerGameBreakdown({ player, game, gameDetails, selecte
   const [sharing, setSharing] = useState(false);      // true while working
   const [capturing, setCapturing] = useState(false);  // true while the offscreen card is mounted
   const [imgs, setImgs] = useState({});
+  const [wowy, setWowy] = useState(null);
   const img = u => (u ? imgs[u] ?? null : null);
 
   const { data, failed } = usePlayerBreakdown({
@@ -896,8 +965,12 @@ export default function PlayerGameBreakdown({ player, game, gameDetails, selecte
       ...(data.assists?.rows || []).map(r => r.headshot),
     ].filter(Boolean);
 
-    const entries = await Promise.all([...new Set(urls)].map(async u => [u, await toDataUrl(u)]));
+    const [entries, wowyRes] = await Promise.all([
+      Promise.all([...new Set(urls)].map(async u => [u, await toDataUrl(u)])),
+      loadPlayerWowy(gameId, player?.id),
+    ]);
     setImgs(Object.fromEntries(entries));
+    setWowy(wowyRes);
     setCapturing(true);
   };
 
@@ -988,6 +1061,7 @@ export default function PlayerGameBreakdown({ player, game, gameDetails, selecte
       periods={shownPeriods}
       seasonStats={seasonStats}
       img={img}
+      wowy={wowy}
     />
   </div>
 )}

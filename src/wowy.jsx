@@ -513,3 +513,13 @@ export default function Wowy({
     </section>
   );
 }
+/** One player's on/off split from a team's segments: { on, off, base } (each a derive() result). */
+export function playerOnOff(segments, playerId) {
+  const id = String(playerId);
+  const on = acc0(), off = acc0(), all = acc0();
+  for (const s of segments) {
+    addSeg((s.on || []).includes(id) ? on : off, s);
+    addSeg(all, s);
+  }
+  return { on: derive(on), off: derive(off), base: derive(all) };
+}
