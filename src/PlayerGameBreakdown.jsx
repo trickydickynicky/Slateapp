@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Camera } from 'lucide-react';
 import { useSwipeBack } from './useSwipeBack';
 import BackButton from './BackButton';
-import { getGameWowy } from './wowyData';
+import { getGameWowy, ringColor } from './wowyData';
 import { playerOnOff } from './wowy';
 
 /* ────────────────────────────────────────────────────────────────────────────
@@ -660,16 +660,65 @@ const clock = mins => {
 const f1 = v => (v == null ? '—' : v.toFixed(1));
 const sg1 = v => (v == null ? '—' : `${v > 0 ? '+' : ''}${v.toFixed(1)}`);
 
-function WowySection({ wowy }) {
+const WOWY_GOOD = '#34d399';
+const WOWY_BAD = '#fb7185';
+const NAME_SUFFIX = /^(jr\.?|sr\.?|ii|iii|iv)$/i;
+const lastName = full => {
+  const p = String(full || '').split(' ');
+  while (p.length > 1 && NAME_SUFFIX.test(p[p.length - 1])) p.pop();
+  return p[p.length - 1] || '';
+};
+
+function WowyAvatar({ src, name, on, color }) {
+  const size = 44;
+  const initials = String(name || '?').split(' ').map(n => n[0]).join('').slice(0, 2).toUpperCase();
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', width: size + 12 }}>
+      <div
+        style={{
+          position: 'relative', width: size, height: size, borderRadius: size, overflow: 'hidden',
+          background: on ? `${color}33` : '#18181b',
+          boxShadow: `0 0 0 2px ${on ? color : '#27272a'}`,
+        }}
+      >
+        <span style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', fontSize: 10, fontWeight: 600, color: '#71717a' }}>
+          {initials}
+        </span>
+        {src && (
+          <img
+            src={src}
+            alt=""
+            onError={e => { e.currentTarget.style.display = 'none'; }}
+            style={{
+              position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover',
+              opacity: on ? 1 : 0.3, filter: on ? 'none' : 'grayscale(1)',
+            }}
+          />
+        )}
+        {!on && (
+          <span style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', fontSize: 9, fontWeight: 700, letterSpacing: '0.1em', color: 'rgba(255,255,255,0.9)' }}>
+            OFF
+          </span>
+        )}
+      </div>
+      <span style={{ marginTop: 4, maxWidth: size + 12, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontSize: 10, color: '#a1a1aa' }}>
+        {lastName(name)}
+      </span>
+    </div>
+  );
+}
+
+function WowySection({ wowy, name, src, color }) {
   const { on, off } = wowy;
-  const GRID = { display: 'grid', gridTemplateColumns: '64px repeat(4, minmax(0, 1fr))', alignItems: 'center', columnGap: 2 };
+  const c = ringColor(color);
+  const GRID = { display: 'grid', gridTemplateColumns: '68px repeat(4, minmax(0, 1fr))', alignItems: 'center', columnGap: 2 };
   const diff = k => (on[k] != null && off[k] != null ? on[k] - off[k] : null);
-  const tone = (k, v) => (v == null || Math.abs(v) < 0.05 ? '#a1a1aa' : (k === 'def' ? v < 0 : v > 0) ? GREEN : RED);
-  const row = (label, d) => (
-    <div style={{ ...GRID, padding: '11px 0', borderTop: '1px solid #171717' }}>
-      <span style={{ fontSize: 13, fontWeight: 800, color: 'white' }}>{label}</span>
+  const tone = (k, v) => (v == null || Math.abs(v) < 0.05 ? '#71717a' : (k === 'def' ? v < 0 : v > 0) ? WOWY_GOOD : WOWY_BAD);
+  const row = (isOn, d) => (
+    <div style={{ ...GRID, padding: '10px 0', borderTop: '1px solid #171717' }}>
+      <WowyAvatar src={src} name={name} on={isOn} color={c} />
       {['min', 'off', 'def', 'net'].map(k => (
-        <span key={k} style={{ textAlign: 'center', fontSize: 16, fontWeight: 800, color: k === 'min' ? '#a1a1aa' : 'white' }}>
+        <span key={k} style={{ textAlign: 'center', fontSize: 16, fontWeight: 700, color: 'white' }}>
           {d.min > 0 ? (k === 'min' ? clock(d.min) : k === 'net' ? sg1(d.net) : f1(d[k])) : '—'}
         </span>
       ))}
@@ -678,25 +727,25 @@ function WowySection({ wowy }) {
   return (
     <div style={{ marginTop: 28 }}>
       <div className="flex items-baseline justify-between" style={{ marginBottom: 10 }}>
-        <span style={{ ...heading, fontSize: 17, fontWeight: 800, color: 'white' }}>On / off</span>
+        <span style={{ ...heading, fontSize: 17, fontWeight: 800, color: 'white' }}>WOWY</span>
         <span style={{ fontSize: 11, color: MUTED, fontWeight: 600 }}>team rating per 100 poss</span>
       </div>
       <div style={{ ...GRID, marginBottom: 6 }}>
-        <span />
+        <span style={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.04em', color: '#a1a1aa' }}>LINEUP</span>
         {['MIN', 'OFF', 'DEF', 'NET'].map(l => (
-          <span key={l} style={{ textAlign: 'center', fontSize: 8.5, fontWeight: 700, letterSpacing: '0.06em', color: MUTED }}>{l}</span>
+          <span key={l} style={{ textAlign: 'center', fontSize: 11, fontWeight: 600, letterSpacing: '0.04em', color: '#a1a1aa' }}>{l}</span>
         ))}
       </div>
-      {row('ON', on)}
-      {row('OFF', off)}
+      {row(true, on)}
+      {row(false, off)}
       {on.min > 0 && off.min > 0 && (
-        <div style={{ ...GRID, padding: '11px 0', borderTop: '1px solid #3f3f46' }}>
-          <span style={{ fontSize: 12, fontWeight: 800, color: '#a1a1aa' }}>ON − OFF</span>
+        <div style={{ ...GRID, padding: '12px 0', borderTop: '1px solid #3f3f46' }}>
+          <span style={{ fontSize: 11, fontWeight: 800, letterSpacing: '0.04em', color: '#d4d4d8' }}>ON - OFF</span>
           <span />
           {['off', 'def', 'net'].map(k => {
             const v = diff(k);
             return (
-              <span key={k} style={{ textAlign: 'center', fontSize: 16, fontWeight: 800, color: tone(k, v) }}>{sg1(v)}</span>
+              <span key={k} style={{ textAlign: 'center', fontSize: 16, fontWeight: 700, color: tone(k, v) }}>{sg1(v)}</span>
             );
           })}
         </div>
@@ -879,7 +928,7 @@ function ShareCard({ cardRef, color, teamAbbr, name, pos, headshot, myLogo, game
       {data.hasPlays && (
         <>
           <QuarterBars periods={periods} maxPeriod={data.maxPeriod} byPeriod={data.byPeriod} color={color} tab="all" />
-          {wowy ? <WowySection wowy={wowy} /> : <AssistBreakdown assists={assists} />}
+          {wowy ? <WowySection wowy={wowy} name={name} src={img(headshot)} color={color} /> : <AssistBreakdown assists={assists} />}
         </>
       )}
 
@@ -921,6 +970,20 @@ export default function PlayerGameBreakdown({ player, game, gameDetails, selecte
   const [imgs, setImgs] = useState({});
   const [wowy, setWowy] = useState(null);
   const img = u => (u ? imgs[u] ?? null : null);
+
+  useEffect(() => {
+    if (gameId == null || player?.id == null) return undefined;
+    let dead = false;
+    const run = async () => {
+      const r = await loadPlayerWowy(gameId, player.id);
+      if (!dead) setWowy(prev => r || (game?.isLive ? prev : null));
+    };
+    run();
+    if (!game?.isLive) return () => { dead = true; };
+    const iv = setInterval(() => { if (!document.hidden) run(); }, 30000);
+    return () => { dead = true; clearInterval(iv); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [gameId, player?.id, game?.isLive]);
 
   const { data, failed } = usePlayerBreakdown({
     gameId,
@@ -1134,7 +1197,9 @@ export default function PlayerGameBreakdown({ player, game, gameDetails, selecte
                   color={color}
                   tab={tab}
                 />
-                <AssistBreakdown assists={data.assists} />
+                {wowy
+                  ? <WowySection wowy={wowy} name={player?.name} src={headshot} color={color} />
+                  : <AssistBreakdown assists={data.assists} />}
               </>
             ) : (
               <EmptyState
