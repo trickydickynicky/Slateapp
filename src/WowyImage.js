@@ -92,7 +92,7 @@ function drawAvatar(ctx, cx, cy, r, { img, name, on, color }) {
  * teamColor: hex used for the "on" ring
  * note:   extra footer line (e.g. garbage time excluded) or ''
  */
-export async function renderWowyImage({ title, subtitle, countText, cols, sub, rows, onOff, teamColor = '#2563eb', note = '' }) {
+export async function renderWowyImage({ title, subtitle, countText, cols, sub, rows, onOff, teamColor = '#2563eb', note = '', game = null }) {
   try { await document.fonts?.ready; } catch (e) { /* fonts are optional */ }
 
   const n = rows[0]?.players.length || 1;
@@ -102,7 +102,7 @@ export async function renderWowyImage({ title, subtitle, countText, cols, sub, r
   const statW = Math.min(84, (W - PAD * 2 - LW) / cols.length);
   const ROW_H = AV + 36 + (sub ? 16 : 0);
   const OFF_H = 50;
-  const HEAD_H = 150;
+  const HEAD_H = 180;
   const notes = ['Small numbers compare each row to the team\u2019s overall mark. Green is better, red is worse.',
     'OFF / DEF / NET are points scored / allowed / net per 100 possessions. Possessions estimated from ESPN play-by-play.'];
   if (note) notes.unshift(note);
@@ -110,17 +110,21 @@ export async function renderWowyImage({ title, subtitle, countText, cols, sub, r
   const H = HEAD_H + rows.length * ROW_H + (onOff ? OFF_H : 0) + FOOT_H;
 
   // load everything up front so the draw below is synchronous
-  const [logo, ...heads] = await Promise.all([
+  const [logo, awayL, homeL, ...heads] = await Promise.all([
     loadLogo(),
+    loadHead(game?.awayLogo),
+    loadHead(game?.homeLogo),
     ...rows.flatMap(r => r.players.map(p => loadHead(p.headshot))),
   ]);
 
-  const scale = Math.min(2, Math.floor(Math.sqrt(15e6 / (W * H)) * 100) / 100);   // stay under mobile canvas limits
+  const scale = Math.min(3, Math.floor(Math.sqrt(15e6 / (W * H)) * 100) / 100);  // stay under mobile canvas limits
   const canvas = document.createElement('canvas');
   canvas.width = Math.round(W * scale);
   canvas.height = Math.round(H * scale);
   const ctx = canvas.getContext('2d');
   ctx.scale(scale, scale);
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
   ctx.fillStyle = '#000';
   ctx.fillRect(0, 0, W, H);
 
@@ -146,9 +150,48 @@ export async function renderWowyImage({ title, subtitle, countText, cols, sub, r
   ctx.fillStyle = '#d4d4d8';
   ctx.font = `600 13px ${FONT}`;
   ctx.fillText(fit(ctx, subtitle, W - PAD * 2), PAD, 108);
-  ctx.fillStyle = '#71717a';
-  ctx.font = `500 12px ${FONT}`;
-  ctx.fillText(countText, PAD, 126);
+  if (game) {
+    const L = 28;
+    const LY = 124;          // logo top
+    const BY = LY + 21;      // score baseline
+    const fin = !!game.isFinal;
+    const a = Number(game.awayScore);
+    const h = Number(game.homeScore);
+    let x = PAD;
+    const logoAt = (img, abbr) => {
+      if (img) {
+        ctx.drawImage(img, x, LY, L, L);
+        x += L + 8;
+      } else {
+        ctx.fillStyle = '#a1a1aa';
+        ctx.font = `700 13px ${FONT}`;
+        ctx.fillText(abbr || '', x, BY);
+        x += ctx.measureText(abbr || '').width + 8;
+      }
+    };
+    const scoreAt = (v, won, lost) => {
+      ctx.fillStyle = won ? '#ffffff' : lost ? '#a1a1aa' : '#e4e4e7';
+      ctx.font = `${won ? 800 : lost ? 400 : 600} 24px ${FONT}`;
+      ctx.fillText(String(v), x, BY);
+      x += ctx.measureText(String(v)).width + 8;
+    };
+    logoAt(awayL, game.awayAbbr);
+    scoreAt(game.awayScore, fin && a > h, fin && a < h);
+    ctx.fillStyle = '#52525b';
+    ctx.font = `300 24px ${FONT}`;
+    ctx.fillText('-', x, BY);
+    x += ctx.measureText('-').width + 8;
+    scoreAt(game.homeScore, fin && h > a, fin && h < a);
+    logoAt(homeL, game.homeAbbr);
+    ctx.fillStyle = '#71717a';
+    ctx.font = `700 12px ${FONT}`;
+    ctx.fillText(fin ? 'FINAL' : 'LIVE', x + 6, BY - 2);
+  
+  } else {
+    ctx.fillStyle = '#71717a';
+    ctx.font = `500 12px ${FONT}`;
+    ctx.fillText(countText, PAD, 126);
+  }
 
   // column headers
   ctx.font = `600 10px ${FONT}`;

@@ -4544,7 +4544,8 @@ onClick={(e) => {
     gameId={selectedGame.id}
     abbr={selectedTeam === 'away' ? selectedGame.awayTeam : selectedGame.homeTeam}
     teamId={espnTeamIds[selectedTeam === 'away' ? selectedGame.awayTeam : selectedGame.homeTeam]}
-    isLive={!!selectedGame.isLive}
+      isLive={!!selectedGame.isLive}
+    game={selectedGame}
   />
 </div>
 <GameLineups gameId={selectedGame.id} />

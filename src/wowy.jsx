@@ -161,6 +161,7 @@ export default function Wowy({
   onSelectionChange,
   headerAction,
   emptyText,
+  game,
 }) {
   const [sel, setSel] = useState(defaultSelected.slice(0, 5));
   const [tab, setTab] = useState("overview");
@@ -267,9 +268,21 @@ export default function Wowy({
     if (sharing || !rows.length) return;
     setSharing(true);
     try {
-      const name = (id) => playerById[id]?.short || playerById[id]?.name || id;
+        const name = (id) => playerById[id]?.short || playerById[id]?.name || id;
+        const gameInfo = game
+          ? {
+              awayAbbr: game.awayTeam,
+              homeAbbr: game.homeTeam,
+              awayLogo: game.awayLogo,
+              homeLogo: game.homeLogo,
+              awayScore: game.awayScore,
+              homeScore: game.homeScore,
+              isFinal: !!game.isFinal,
+            }
+          : null;
       const blob = await renderWowyImage({
         title: `${teamAbbr} WOWY`,
+        game: gameInfo,
         subtitle: sel.map(name).join("   ·   "),
         countText: `${TABS[tab].label}   ·   ${gameCount} game${gameCount === 1 ? "" : "s"}`,
         cols: cols.map((c) => M[c].label),

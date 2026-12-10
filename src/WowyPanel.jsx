@@ -26,7 +26,7 @@ const Msg = ({ children }) => (
 );
 
 /* ---------- one game (live or final) ---------- */
-export function GameWowy({ gameId, teamId, abbr, isLive }) {
+export function GameWowy({ gameId, teamId, abbr, isLive, game }) {
   const [team, setTeam] = useState(null);
   const [state, setState] = useState('loading'); // loading | ok | error
 
@@ -60,6 +60,7 @@ export function GameWowy({ gameId, teamId, abbr, isLive }) {
       teamAbbr={abbr}
       teamLogo={logoOf(abbr)}
       teamColor={ringColor(team.color)}
+      game={game}
     />
   );
 }
