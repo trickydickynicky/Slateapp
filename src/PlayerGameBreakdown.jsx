@@ -678,7 +678,7 @@ function WowyAvatar({ src, name, on, color }) {
         style={{
           position: 'relative', width: size, height: size, borderRadius: size, overflow: 'hidden',
           background: on ? `${color}33` : '#18181b',
-          boxShadow: `0 0 0 2px ${on ? color : '#27272a'}`,
+        
         }}
       >
         <span style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', fontSize: 10, fontWeight: 600, color: '#71717a' }}>
