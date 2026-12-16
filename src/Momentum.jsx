@@ -11,7 +11,12 @@ const POLL_MS = 12000; // live games re-fetch interval
 const REG_PERIOD_SECS = 720;
 const OT_PERIOD_SECS = 300;
 const REG_TOTAL = REG_PERIOD_SECS * 4; // 2880
-const RESAMPLE_STEP = 20; // seconds per chart point
+const RESAMPLE_STEP = 20; // seconds per chart point (raw step-hold, kept for tests)
+
+// Smoothing: gaussian blur of the score differential over time
+const SMOOTH_STEP = 10; // seconds between chart points
+const SMOOTH_SIGMA = 40; // seconds; higher = smoother, lower = more detail
+const DRAW_MS = 1200; // draw-in animation duration
 
 // Slate's accent fallbacks (same ones the app uses when a team color is missing)
 const FALLBACK_HOME = '#3B82F6';
@@ -79,6 +84,47 @@ export function resample(series, step = RESAMPLE_STEP) {
   return out;
 }
 
+/** Last series point at or before time t (the score at that moment). */
+function pointAt(series, t) {
+  let lo = 0;
+  let hi = series.length - 1;
+  while (lo < hi) {
+    const mid = (lo + hi + 1) >> 1;
+    if (series[mid].t <= t) lo = mid;
+    else hi = mid - 1;
+  }
+  return series[lo];
+}
+
+/**
+ * Gaussian-smoothed version of the step-hold differential. Scoring jumps get
+ * blended into gentle ramps so the line flows instead of stair-stepping.
+ * Starts at exactly 0 and ends on the exact current differential.
+ */
+export function smoothSeries(series, step = SMOOTH_STEP, sigma = SMOOTH_SIGMA) {
+  if (series.length < 2) return resample(series);
+  const lastT = series[series.length - 1].t;
+  const lastD = series[series.length - 1].d;
+  const reach = sigma * 3;
+  const sub = 5; // sample spacing inside the kernel window
+  const out = [];
+  for (let t = 0; t < lastT; t += step) {
+    let num = 0;
+    let den = 0;
+    const from = Math.max(0, t - reach);
+    const to = Math.min(lastT, t + reach);
+    for (let s = from; s <= to; s += sub) {
+      const w = Math.exp(-((s - t) ** 2) / (2 * sigma * sigma));
+      num += w * pointAt(series, s).d;
+      den += w;
+    }
+    out.push({ t, d: den ? num / den : 0 });
+  }
+  if (out.length) out[0].d = 0;
+  out.push({ t: lastT, d: lastD });
+  return out;
+}
+
 /**
  * plays (ESPN summary.plays) -> everything the chart needs.
  * d = homeScore - awayScore, t = elapsed game seconds.
@@ -125,7 +171,7 @@ export function buildMomentum(plays) {
 
   return {
     series,
-    points: resample(series),
+    points: smoothSeries(series),
     totalSeconds,
     periodCount: maxPeriod,
     maxAbs,
@@ -246,17 +292,8 @@ const PLOT = { l: 34, r: 374, t: 10, b: 120 };
 const HOLD_MS = 320; // press-and-hold time before scrubbing starts
 const MOVE_CANCEL_PX = 10; // moving more than this before the hold finishes = normal scroll
 
-/** Last series point at or before time t (the score at that moment). */
-function pointAt(series, t) {
-  let lo = 0;
-  let hi = series.length - 1;
-  while (lo < hi) {
-    const mid = (lo + hi + 1) >> 1;
-    if (series[mid].t <= t) lo = mid;
-    else hi = mid - 1;
-  }
-  return series[lo];
-}
+const prefersReducedMotion = () =>
+  typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
 function Chart({ id, m, home, away, live }) {
   const { trigger } = useWebHaptics();
@@ -264,6 +301,22 @@ function Chart({ id, m, home, away, live }) {
   const svgRef = useRef(null);
   const press = useRef({ id: null, x0: 0, y0: 0, lastX: 0, timer: null, active: false });
   const [scrubT, setScrubT] = useState(null);
+
+  // draw-in progress: 0 -> 1 once, when the chart first mounts (i.e. when the game is opened)
+  const [prog, setProg] = useState(() => (prefersReducedMotion() ? 1 : 0));
+  useEffect(() => {
+    if (prog >= 1) return undefined;
+    let raf;
+    const start = performance.now();
+    const tick = (now) => {
+      const k = Math.min((now - start) / DRAW_MS, 1);
+      setProg(k >= 1 ? 1 : 1 - Math.pow(1 - k, 3)); // ease-out cubic
+      if (k < 1) raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // once scrubbing, block the page's vertical scroll (must be a non-passive native listener)
   useEffect(() => {
@@ -344,19 +397,29 @@ function Chart({ id, m, home, away, live }) {
   const sp = scrubT == null ? null : pointAt(series, scrubT);
   const sx = sp ? X(scrubT) : 0;
 
-  const xy = points.map((p) => ({ x: X(p.t), y: Y(p.d) }));
-  const line = monotonePath(xy);
-  const area = line
-    ? `${line}L${xy[xy.length - 1].x.toFixed(1)},${zeroY}L${xy[0].x.toFixed(1)},${zeroY}Z`
-    : '';
+  // path geometry only changes when the data does, not on every animation frame
+  const { xy, line, area } = useMemo(() => {
+    const pts = points.map((p) => ({ x: X(p.t), y: Y(p.d) }));
+    const l = monotonePath(pts);
+    const a = l
+      ? `${l}L${pts[pts.length - 1].x.toFixed(1)},${zeroY}L${pts[0].x.toFixed(1)},${zeroY}Z`
+      : '';
+    return { xy: pts, line: l, area: a };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [points, totalSeconds, yMax]);
 
   const spans = periodSpans(periodCount);
   const last = xy[xy.length - 1];
   const lastD = points[points.length - 1].d;
   const leader = lastD > 0 ? home.color : lastD < 0 ? away.color : '#a1a1aa';
 
+  // reveal window sweeps from the left edge of the plot to the end of the data
+  const done = prog >= 1;
+  const revealW = done ? W : PLOT.l + prog * (last.x - PLOT.l);
+
   const upId = `${id}-up`;
   const dnId = `${id}-dn`;
+  const rvId = `${id}-rv`;
 
   return (
     <svg
@@ -378,6 +441,9 @@ function Chart({ id, m, home, away, live }) {
         </clipPath>
         <clipPath id={dnId}>
           <rect x={PLOT.l} y={zeroY} width={plotW} height={PLOT.b - zeroY + 4} />
+        </clipPath>
+        <clipPath id={rvId}>
+          <rect x="0" y="0" width={Math.max(revealW, 0)} height={H} />
         </clipPath>
       </defs>
 
@@ -411,16 +477,16 @@ function Chart({ id, m, home, away, live }) {
       <line x1={PLOT.l} x2={PLOT.r} y1={zeroY} y2={zeroY} className="stroke-zinc-600" strokeWidth="1" />
 
       {area && (
-        <>
+        <g clipPath={done ? undefined : `url(#${rvId})`}>
           <path d={area} fill={home.color} fillOpacity="0.28" clipPath={`url(#${upId})`} />
           <path d={area} fill={away.color} fillOpacity="0.28" clipPath={`url(#${dnId})`} />
           <path d={line} fill="none" stroke={home.color} strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" clipPath={`url(#${upId})`} />
           <path d={line} fill="none" stroke={away.color} strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" clipPath={`url(#${dnId})`} />
-        </>
+        </g>
       )}
 
-      {/* live marker */}
-      {live && last && lastT < totalSeconds && (
+      {/* live marker (appears once the line has finished drawing) */}
+      {done && live && last && lastT < totalSeconds && (
         <circle cx={last.x} cy={last.y} r="3.5" fill={leader} className="animate-pulse" />
       )}
 
@@ -469,17 +535,17 @@ function LeadCell({ team, lead }) {
 /* =====================================================================
    COMPONENT
    ===================================================================== */
-   const Heading = ({ action }) => (
-    <div className="flex items-center justify-between mb-3">
-      <h4
-        className="text-xs font-semibold text-gray-400 uppercase tracking-widest"
-        style={{ fontFamily: 'Rajdhani, sans-serif' }}
-      >
-        Differential
-      </h4>
-      {action}
-    </div>
-  );
+const Heading = ({ action }) => (
+  <div className="flex items-center justify-between mb-3">
+    <h4
+      className="text-xs font-semibold text-gray-400 uppercase tracking-widest"
+      style={{ fontFamily: 'Rajdhani, sans-serif' }}
+    >
+      Differential
+    </h4>
+    {action}
+  </div>
+);
 
 /**
  * <Momentum gameId status home away />
@@ -654,7 +720,8 @@ export default function Momentum({ gameId, status, home: homeProp, away: awayPro
   return (
     <div className={card}>
       {heading}
-      <Chart id={`mom-${gameId}`} m={m} home={teams.home} away={teams.away} live={!!cur.live} />
+      {/* key remounts the chart (and replays the draw-in) when you switch games */}
+      <Chart key={gameId} id={`mom-${gameId}`} m={m} home={teams.home} away={teams.away} live={!!cur.live} />
 
       <div className="text-[10px] text-gray-400 mt-2 mb-1.5">
         Biggest leads · {changes} lead {changes === 1 ? 'change' : 'changes'}
