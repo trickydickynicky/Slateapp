@@ -3468,6 +3468,13 @@ className="bg-black rounded-2xl px-1 pt-3 pb-3 mb-2 select-none cursor-grab acti
 
 
 
+{/* Quarter-by-Quarter placeholder (keeps layout from jumping) */}
+{!selectedGame.isPreGame && !gameDetails?.header?.competitions?.[0]?.competitors && (
+  <div className="px-2 py-0.5 mb-1">
+    <div className="skeleton rounded-lg" style={{ height: 112 }} />
+  </div>
+)}
+
 {/* Quarter-by-Quarter Breakdown */}
 {!selectedGame.isPreGame && gameDetails?.header?.competitions?.[0]?.competitors && (
   <div className="bg-transparent rounded-2xl px-2 py-0.5 mb-1">
@@ -3599,7 +3606,10 @@ style={{ fontFamily: 'Rajdhani, sans-serif' }}
               
 
 {loadingDetails ? (
-  <div className="text-center py-12 text-gray-400">Loading details...</div>
+  <div className="space-y-3">
+    <div className="skeleton rounded-2xl" style={{ height: 120 }} />
+    <div className="skeleton rounded-2xl" style={{ height: 320 }} />
+  </div>
 ) : gameDetails ? (
   <div key={selectedGame.id} style={{ animation: 'fadeSlideUp 0.5s cubic-bezier(0.22, 1, 0.36, 1) both', overflowX: 'clip', marginLeft: -16, marginRight: -16, paddingLeft: 16, paddingRight: 16 }}>
    <div ref={tabTrackRef} style={{ display: 'flex', width: '100%' }}>

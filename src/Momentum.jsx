@@ -669,14 +669,19 @@ export default function Momentum({ gameId, status, home: homeProp, away: awayPro
 
   if (!gameId) return null;
 
+  if (status === 'pre') return null; // scheduled game: no skeleton flash
+
   if (cur.phase === 'loading') {
     return (
       <div className={card}>
         {heading}
-        <div className="skeleton h-44 w-full rounded-xl" />
-        <div className="flex gap-2 mt-4">
-          <div className="skeleton h-14 flex-1 rounded-xl" />
-          <div className="skeleton h-14 flex-1 rounded-xl" />
+        <div className="skeleton w-full rounded-xl" style={{ aspectRatio: '380 / 150' }} />
+        <div className="h-[15px] mt-2 mb-1.5">
+          <div className="skeleton h-2.5 w-28 rounded" />
+        </div>
+        <div className="flex gap-2">
+          <div className="skeleton h-[34px] flex-1 rounded-lg" />
+          <div className="skeleton h-[34px] flex-1 rounded-lg" />
         </div>
       </div>
     );
