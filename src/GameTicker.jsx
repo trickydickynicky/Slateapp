@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef } from 'react';
 
 const SPEED = 16;          // px per second
 const RESUME_AFTER = 2500; // ms after the user lets go of the strip
@@ -17,7 +17,7 @@ const statusOf = (g, fmtTime) => {
   return fmtTime(g.gameTime);
 };
 
-function Chip({ g, selected, fmtTime, onClick, dup, loopStart }) {
+function Chip({ g, selected, fmtTime, onClick }) {
   const aS = parseInt(g.awayScore), hS = parseInt(g.homeScore);
   const started = !g.isPreGame;
   const num = (mine, theirs, s) => (
@@ -25,10 +25,7 @@ function Chip({ g, selected, fmtTime, onClick, dup, loopStart }) {
   );
   return (
     <button
-    data-gid={dup ? undefined : g.id}
-    data-loop-start={loopStart ? '1' : undefined}
-    aria-hidden={dup ? 'true' : undefined}
-    tabIndex={dup ? -1 : undefined}
+    data-gid={g.id}
     onClick={onClick}
       className={`flex-shrink-0 rounded-xl px-2.5 py-1 flex flex-col items-start justify-center leading-tight transition-colors border ${
         selected ? 'bg-zinc-800 border-blue-500 shadow-[0_0_12px_rgba(37,99,235,0.45)]' : 'bg-zinc-900 border-transparent'
@@ -55,7 +52,7 @@ function Chip({ g, selected, fmtTime, onClick, dup, loopStart }) {
 export default function GameTicker({ games, selectedId, onSelect, formatTime }) {
   const scRef = useRef(null);
   const posRef = useRef(0);
-
+  const dirRef = useRef(1);
   const holdRef = useRef(false);
   const timerRef = useRef(null);
   const reduceMotion = useRef(
@@ -74,25 +71,7 @@ export default function GameTicker({ games, selectedId, onSelect, formatTime }) 
     posRef.current = el.scrollLeft;
   }, [selectedId, games.length]);
 
-  // Decide whether the strip is wider than the screen; only then do we loop
-  const [loop, setLoop] = useState(false);
-  useEffect(() => {
-    const el = scRef.current;
-    if (!el) return undefined;
-    const measure = () => {
-      const chips = el.querySelectorAll('[data-gid]');
-      const first = chips[0];
-      const last = chips[chips.length - 1];
-      if (!first || !last) return;
-      const setW = last.offsetLeft + last.offsetWidth - first.offsetLeft;
-      setLoop(setW > el.clientWidth - 40);
-    };
-    measure();
-    window.addEventListener('resize', measure);
-    return () => window.removeEventListener('resize', measure);
-  }, [games.length]);
-
-  // Slow drift in one direction, wrapping seamlessly into the duplicate set
+  // Slow drift, bouncing between the two ends
   useEffect(() => {
     let raf;
     let last = performance.now();
@@ -101,17 +80,14 @@ export default function GameTicker({ games, selectedId, onSelect, formatTime }) 
       last = now;
       const el = scRef.current;
       if (el && !reduceMotion.current && !holdRef.current && !document.hidden) {
-        const first = el.querySelector('[data-gid]');
-        const start = el.querySelector('[data-loop-start]');
-        if (first && start) {
-          const w = start.offsetLeft - first.offsetLeft;   // width of one full set of chips
-          if (w > 2) {
-            if (Math.abs(el.scrollLeft - posRef.current) > 2) posRef.current = el.scrollLeft;
-            let p = posRef.current + SPEED * dt;
-            if (p >= w) p -= w;
-            posRef.current = p;
-            el.scrollLeft = p;
-          }
+        const max = el.scrollWidth - el.clientWidth;
+        if (max > 2) {
+          if (Math.abs(el.scrollLeft - posRef.current) > 2) posRef.current = el.scrollLeft;
+          let p = posRef.current + dirRef.current * SPEED * dt;
+          if (p >= max) { p = max; dirRef.current = -1; }
+          else if (p <= 0) { p = 0; dirRef.current = 1; }
+          posRef.current = p;
+          el.scrollLeft = p;
         }
       }
       raf = requestAnimationFrame(tick);
@@ -150,9 +126,7 @@ export default function GameTicker({ games, selectedId, onSelect, formatTime }) 
             {games.map((g) => (
           <Chip key={g.id} g={g} selected={g.id === selectedId} fmtTime={formatTime} onClick={() => onSelect(g)} />
         ))}
-        {loop && games.map((g, i) => (
-          <Chip key={`dup-${g.id}`} g={g} dup loopStart={i === 0} selected={g.id === selectedId} fmtTime={formatTime} onClick={() => onSelect(g)} />
-        ))}
+     
       </div>
 
       {/* soft black wash so the arrow stays readable over passing chips */}
