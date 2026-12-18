@@ -2707,7 +2707,7 @@ const names = broadcastNames(comp);
     };
 
     const teamBlock = (abbr, logo, record, score, mine, theirs, rightSide, extra) => {
-      const logoEl = <img src={logo} alt={abbr} className="w-10 h-10 flex-shrink-0" />;
+const logoEl = <img src={logo} alt={abbr} className="w-9 h-9 min-[414px]:w-10 min-[414px]:h-10 flex-shrink-0" />;
       const text = (
         <div className="flex flex-col items-center min-w-0">
           {!g.isPreGame && (
@@ -2720,7 +2720,7 @@ const names = broadcastNames(comp);
       );
       return (
         <div
-          className={`flex-1 min-w-0 flex items-center gap-2 ${rightSide ? 'justify-end' : 'justify-start'} ${interactive ? 'cursor-pointer hover:opacity-80 transition-opacity' : ''}`}
+        className={`flex-1 min-w-0 flex items-center gap-1.5 ${rightSide ? 'justify-end' : 'justify-start'} ${interactive ? 'cursor-pointer hover:opacity-80 transition-opacity' : ''}`}
           onClick={interactive ? () => handleTeamClick(abbr, logo) : undefined}
         >
           {rightSide ? <>{text}{logoEl}</> : <>{logoEl}{text}</>}
@@ -2761,7 +2761,7 @@ const odds = bettingOdds[gameKey] || openingOdds[gameKey];
       <div className="flex items-center">
         {teamBlock(g.awayTeam, g.awayLogo, g.awayRecord, g.awayScore, aS, hS, false, splitRec(g.awayTeam, 'away'))}
         <div className="w-px h-14 bg-zinc-700 flex-shrink-0" />
-        <div className="flex flex-col items-center text-center px-3 flex-shrink-0">
+<div className="flex flex-col items-center text-center px-2 flex-shrink-0">
           {g.isLive && (
             <>
               <div className="flex items-center gap-1.5">
