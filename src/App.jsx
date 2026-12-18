@@ -6,7 +6,7 @@ import { Search, Star } from 'lucide-react';
 import MLBApp from './MLBApp';
 import Betting from './Betting';
 import SlateBot from "./SlateBot";
-
+import GameTicker from './GameTicker';
 import PlayerGameBreakdown from './PlayerGameBreakdown';
 import PlayerComparison from './PlayerComparison';
 import PlayerStatsPage from './PlayerStatsPage';
@@ -2089,6 +2089,18 @@ console.log('🏀 FULL DATA:', data);
 
   goGameRef.current = handleScoreboardSwipe;
 
+  const openGameFromTicker = (game) => {
+    if (game.id === selectedGame?.id) return;
+    setCurrentGameIndex(liveGames.findIndex(g => g.id === game.id));
+    setSelectedGame(game);
+    setSelectedTeam('away');
+    setGameDetails(null);
+    setPregameMatchupStats(null);
+    gameDetailScrollRef.current?.scrollTo(0, 0);
+    fetchGameDetails(game.id);
+    fetchGameTeamRecords(game.awayTeam, game.homeTeam);
+  };
+
   const onScoreboardTouchStart = (e) => {
     scoreboardSwipeStart.current = e.changedTouches[0].clientX;
     setIsScoreboardSwiping(true);
@@ -3303,7 +3315,18 @@ if (odds && odds.spread !== undefined && odds.spread !== null) {
   >
   <div className="min-h-screen px-4 pb-8" style={{ paddingTop: 'env(safe-area-inset-top)' }}>
       <div className="max-w-2xl mx-auto">
-      <BackButton onClick={() => { trigger('light'); closeModal(); }} />
+      <BackButton
+        onClick={() => { trigger('light'); closeModal(); }}
+        title={!gameOverTeam && liveGames.length > 1 ? (
+          <GameTicker
+            games={liveGames}
+            selectedId={selectedGame.id}
+            onSelect={(g) => { trigger('selection'); openGameFromTicker(g); }}
+            formatTime={formatGameTime}
+         
+          />
+        ) : undefined}
+      />
 <div style={{ overflowX: 'clip', marginLeft: -16, marginRight: -16, paddingLeft: 16, paddingRight: 16 }}>
 <div ref={gameTrackRef} style={{ display: 'flex', width: '100%' }}>
 {gamePeek === 'prev' && currentGameIndex > 0 && liveGames[currentGameIndex - 1] && (
