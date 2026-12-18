@@ -3323,7 +3323,8 @@ if (odds && odds.spread !== undefined && odds.spread !== null) {
             selectedId={selectedGame.id}
             onSelect={(g) => { trigger('selection'); openGameFromTicker(g); }}
             formatTime={formatGameTime}
-         
+            dateLabel={isSameDay(selectedDate, new Date()) ? 'Today' : `${formatDateHeader(selectedDate).month} ${formatDateHeader(selectedDate).day}`}
+            onHaptic={trigger}
           />
         ) : undefined}
       />
