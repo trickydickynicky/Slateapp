@@ -2,8 +2,10 @@ import React, { useEffect, useRef } from 'react';
 
 const SPEED = 16;          // px per second
 const RESUME_AFTER = 2500; // ms after the user lets go of the strip
-const LEFT_BLEED = 28;     // how far the strip reaches back toward the arrow
+const LEFT_BLEED = 48;     // page px-4 (16) + BackButton title padding (32): strip reaches the screen's left edge
 const RIGHT_BLEED = 16;    // matches the page's px-4, so it runs off the screen edge
+const ARROW_FADE_SOLID = 34;   // black wash stays mostly solid this far in (covers the arrow)
+const ARROW_FADE_END = 64;     // fully transparent by here
 
 const statusOf = (g, fmtTime) => {
   if (g.isLive) {
@@ -106,7 +108,7 @@ export default function GameTicker({ games, selectedId, onSelect, formatTime }) 
     <div
       data-no-swipe
       className="flex-1 min-w-0"
-      style={{ height: 40, marginLeft: -LEFT_BLEED, marginRight: -RIGHT_BLEED, pointerEvents: 'none' }}
+      style={{ position: 'relative', height: 40, marginLeft: -LEFT_BLEED, marginRight: -RIGHT_BLEED, pointerEvents: 'none' }}
     >
       <div
         ref={scRef}
@@ -117,17 +119,24 @@ export default function GameTicker({ games, selectedId, onSelect, formatTime }) 
         style={{
           pointerEvents: 'auto',
           WebkitOverflowScrolling: 'touch',
-          paddingLeft: LEFT_BLEED + 14,
+          paddingLeft: ARROW_FADE_END - 4,
           paddingRight: RIGHT_BLEED,
-          clipPath: `inset(0 0 0 ${LEFT_BLEED}px)`,
-          maskImage: `linear-gradient(to right, transparent ${LEFT_BLEED}px, #000 ${LEFT_BLEED + 14}px)`,
-          WebkitMaskImage: `linear-gradient(to right, transparent ${LEFT_BLEED}px, #000 ${LEFT_BLEED + 14}px)`,
         }}
       >
         {games.map((g) => (
           <Chip key={g.id} g={g} selected={g.id === selectedId} fmtTime={formatTime} onClick={() => onSelect(g)} />
         ))}
       </div>
+
+      {/* soft black wash so the arrow stays readable over passing chips */}
+      <div
+        aria-hidden="true"
+        style={{
+          position: 'absolute', left: 0, top: 0, bottom: 0, width: ARROW_FADE_END,
+          pointerEvents: 'none',
+          background: `linear-gradient(to right, rgba(0,0,0,0.92) 0, rgba(0,0,0,0.92) ${ARROW_FADE_SOLID}px, rgba(0,0,0,0) ${ARROW_FADE_END}px)`,
+        }}
+      />
     </div>
   );
 }
