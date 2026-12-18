@@ -469,7 +469,7 @@ useEffect(() => {
 // Lightweight preview of the neighboring game while you drag
 const renderGamePreview = (g) => (
   <div>
-     <div className="bg-black rounded-2xl px-1 pt-3 pb-3 mb-2">
+   <div className="bg-black rounded-2xl px-1 pt-0 pb-3 mb-2">
       {renderScoreBug(g, false)}
       <div className="hidden">
         <div className="flex flex-col items-center flex-1">
@@ -3328,14 +3328,14 @@ if (odds && odds.spread !== undefined && odds.spread !== null) {
           />
         ) : undefined}
       />
-<div style={{ overflowX: 'clip', marginLeft: -16, marginRight: -16, paddingLeft: 16, paddingRight: 16 }}>
+<div style={{ overflowX: 'clip', marginLeft: -16, marginRight: -16, paddingLeft: 16, paddingRight: 16, marginTop: -8 }}>
 <div ref={gameTrackRef} style={{ display: 'flex', width: '100%' }}>
 {gamePeek === 'prev' && currentGameIndex > 0 && liveGames[currentGameIndex - 1] && (
   <div style={{ flex: '0 0 100%', minWidth: 0 }}>{renderGamePreview(liveGames[currentGameIndex - 1])}</div>
 )}
 <div style={{ flex: '0 0 100%', minWidth: 0 }}>
         <div
-className="bg-black rounded-2xl px-1 pt-3 pb-3 mb-2 select-none cursor-grab active:cursor-grabbing"
+className="bg-black rounded-2xl px-1 pt-0 pb-3 mb-2 select-none cursor-grab active:cursor-grabbing"
   style={{
     transform: `translateX(${scoreboardSwipeX}px)`,
     transition: isScoreboardSwiping ? 'none' : 'transform 0.2s cubic-bezier(0.25, 0.46, 0.45, 0.94)',
